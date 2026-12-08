@@ -1,8 +1,44 @@
+# Python & Caches
 __pycache__/
 *.py[cod]
 *$py.class
-*.env
+.pytest_cache/
+*.log
+
+# Virtual Environments
 .venv/
-env/
 venv/
+env/
+
+# Secrets & Environment Variables
+.env
+.env.*
+!.env.example
+*.env
+.streamlit/secrets.toml
+*.pem
+*.key
+
+# Backups, Reports, Scratch & SQLite WAL/SHM Artifacts
+_backup_phase1/
+_backup_stratum_redesign/
+data/backups/
+data/reports/
+scratch/
+*.db.bak
+*.sqlite3.bak
+*.db-wal
+*.db-shm
+
+# Serialized Large ML Binaries (trained/cached dynamically at runtime)
+models/saved_models/*.joblib
+
+# Optional Frontend Subproject Artifacts
+frontend/node_modules/
+frontend/dist/
+
+# OS & Archives
 .DS_Store
+Thumbs.db
+*.zip
+config_*.toml

@@ -91,75 +91,77 @@ def evaluate_parameter(
         else:
             return ParameterEvaluation(field_id, name, short_name, val, unit, "Low Humidity", "#EF4444", 2, "Dry air: potential airway/skin irritation (<30%)")
 
-    elif field_id == "field3":  # Smoke
-        opt_max = thresholds.get("optimal_max", 40.0)
-        mod_max = thresholds.get("moderate_max", 90.0)
-        warn_max = thresholds.get("warning_max", 180.0)
+    elif field_id == "field3":  # Smoke (Raw ADC)
+        opt_max = thresholds.get("optimal_max", 280.0)
+        mod_max = thresholds.get("moderate_max", 320.0)
+        warn_max = thresholds.get("warning_max", 340.0)
 
         if val <= opt_max:
-            return ParameterEvaluation(field_id, name, short_name, val, unit, "Normal", "#10B981", 0, "Clean ambient baseline")
+            return ParameterEvaluation(field_id, name, short_name, val, unit, "Normal", "#10B981", 0, f"Ambient baseline (<= {opt_max:.0f} {unit})")
         elif val <= mod_max:
-            return ParameterEvaluation(field_id, name, short_name, val, unit, "Elevated", "#F59E0B", 1, "Trace smoke or aerosol detected")
+            return ParameterEvaluation(field_id, name, short_name, val, unit, "Elevated", "#F59E0B", 1, f"Above baseline ({opt_max:.0f}–{mod_max:.0f} {unit})")
         elif val <= warn_max:
-            return ParameterEvaluation(field_id, name, short_name, val, unit, "Warning", "#F97316", 2, "Notable combustion byproducts detected")
+            return ParameterEvaluation(field_id, name, short_name, val, unit, "Warning", "#F59E0B", 2, f"Elevated combustion signal ({mod_max:.0f}–{warn_max:.0f} {unit})")
         else:
-            return ParameterEvaluation(field_id, name, short_name, val, unit, "Hazardous", "#EF4444", 3, "High smoke density! Potential fire hazard")
+            return ParameterEvaluation(field_id, name, short_name, val, unit, "Critical", "#EF4444", 3, f"High raw smoke sensor signal (> {warn_max:.0f} {unit})")
 
-    elif field_id == "field4":  # Carbon Monoxide (CO)
-        opt_max = thresholds.get("optimal_max", 9.0)
-        mod_max = thresholds.get("moderate_max", 25.0)
-        warn_max = thresholds.get("warning_max", 50.0)
+    elif field_id == "field4":  # Carbon Monoxide (Raw ADC)
+        opt_max = thresholds.get("optimal_max", 300.0)
+        mod_max = thresholds.get("moderate_max", 350.0)
+        warn_max = thresholds.get("warning_max", 400.0)
 
         if val <= opt_max:
-            return ParameterEvaluation(field_id, name, short_name, val, unit, "Safe", "#10B981", 0, "Normal indoor level (<9 ppm)")
+            return ParameterEvaluation(field_id, name, short_name, val, unit, "Normal", "#10B981", 0, f"Nominal raw ADC range (<= {opt_max:.0f} {unit})")
         elif val <= mod_max:
-            return ParameterEvaluation(field_id, name, short_name, val, unit, "Elevated", "#F59E0B", 1, "Elevated CO (9–25 ppm) - Inspect ventilation")
+            return ParameterEvaluation(field_id, name, short_name, val, unit, "Elevated", "#F59E0B", 1, f"Moderate elevation ({opt_max:.0f}–{mod_max:.0f} {unit})")
         elif val <= warn_max:
-            return ParameterEvaluation(field_id, name, short_name, val, unit, "High Concern", "#F97316", 2, "High CO (25–50 ppm) - Evacuate sensitive individuals")
+            return ParameterEvaluation(field_id, name, short_name, val, unit, "Warning", "#F59E0B", 2, f"High signal ({mod_max:.0f}–{warn_max:.0f} {unit}) — inspect airflow")
         else:
-            return ParameterEvaluation(field_id, name, short_name, val, unit, "Dangerous", "#EF4444", 3, "OSHA Action Limit Exceeded (>50 ppm)! Ventilate immediately")
+            return ParameterEvaluation(field_id, name, short_name, val, unit, "Critical", "#EF4444", 3, f"Significant CO sensor spike (> {warn_max:.0f} {unit})")
 
-    elif field_id == "field5":  # Ammonia (NH3)
-        opt_max = thresholds.get("optimal_max", 5.0)
-        mod_max = thresholds.get("moderate_max", 15.0)
-        warn_max = thresholds.get("warning_max", 25.0)
+    elif field_id == "field5":  # Ammonia (Raw ADC)
+        opt_max = thresholds.get("optimal_max", 220.0)
+        mod_max = thresholds.get("moderate_max", 280.0)
+        warn_max = thresholds.get("warning_max", 350.0)
 
         if val <= opt_max:
-            return ParameterEvaluation(field_id, name, short_name, val, unit, "Safe", "#10B981", 0, "Baseline ambient (<5 ppm)")
+            return ParameterEvaluation(field_id, name, short_name, val, unit, "Normal", "#10B981", 0, f"Baseline ambient (<= {opt_max:.0f} {unit})")
         elif val <= mod_max:
-            return ParameterEvaluation(field_id, name, short_name, val, unit, "Moderate", "#F59E0B", 1, "Noticeable odor / mild respiratory irritant (5–15 ppm)")
+            return ParameterEvaluation(field_id, name, short_name, val, unit, "Elevated", "#F59E0B", 1, f"Slightly elevated analog counts ({opt_max:.0f}–{mod_max:.0f} {unit})")
         elif val <= warn_max:
-            return ParameterEvaluation(field_id, name, short_name, val, unit, "Elevated", "#F97316", 2, "Pungent NH3 levels (15–25 ppm)")
+            return ParameterEvaluation(field_id, name, short_name, val, unit, "Warning", "#F59E0B", 2, f"Elevated NH3 sensor response ({mod_max:.0f}–{warn_max:.0f} {unit})")
         else:
-            return ParameterEvaluation(field_id, name, short_name, val, unit, "Hazardous", "#EF4444", 3, "Severe airway irritant (>25 ppm)")
+            return ParameterEvaluation(field_id, name, short_name, val, unit, "Critical", "#EF4444", 3, f"High NH3 sensor spike (> {warn_max:.0f} {unit})")
 
-    elif field_id == "field6":  # Nitrogen Oxides (NOx)
-        opt_max = thresholds.get("optimal_max", 0.05)
-        mod_max = thresholds.get("moderate_max", 0.10)
-        warn_max = thresholds.get("warning_max", 0.20)
+    elif field_id == "field6":  # Nitrogen Oxides (Raw ADC)
+        opt_max = thresholds.get("optimal_max", 180.0)
+        mod_max = thresholds.get("moderate_max", 220.0)
+        warn_max = thresholds.get("warning_max", 280.0)
 
         if val <= opt_max:
-            return ParameterEvaluation(field_id, name, short_name, val, unit, "Clean", "#10B981", 0, "Well within WHO clean indoor target (<0.05 ppm)")
+            return ParameterEvaluation(field_id, name, short_name, val, unit, "Normal", "#10B981", 0, f"Clean ambient baseline (<= {opt_max:.0f} {unit})")
         elif val <= mod_max:
-            return ParameterEvaluation(field_id, name, short_name, val, unit, "Moderate", "#F59E0B", 1, "Moderate combustion emission (0.05–0.10 ppm)")
+            return ParameterEvaluation(field_id, name, short_name, val, unit, "Elevated", "#F59E0B", 1, f"Moderate elevation ({opt_max:.0f}–{mod_max:.0f} {unit})")
         elif val <= warn_max:
-            return ParameterEvaluation(field_id, name, short_name, val, unit, "Elevated", "#F97316", 2, "Elevated NOx (0.10–0.20 ppm) - Infiltration likely")
+            return ParameterEvaluation(field_id, name, short_name, val, unit, "Warning", "#F59E0B", 2, f"Elevated NOx sensor response ({mod_max:.0f}–{warn_max:.0f} {unit})")
         else:
-            return ParameterEvaluation(field_id, name, short_name, val, unit, "Unhealthy", "#EF4444", 3, "High NOx (>0.20 ppm) - Significant combustion source")
+            return ParameterEvaluation(field_id, name, short_name, val, unit, "Critical", "#EF4444", 3, f"High NOx sensor spike (> {warn_max:.0f} {unit})")
 
-    elif field_id == "field7":  # PM2.5
-        opt_max = thresholds.get("optimal_max", 12.0)
-        mod_max = thresholds.get("moderate_max", 35.4)
-        warn_max = thresholds.get("warning_max", 55.4)
+    elif field_id == "field7":  # PM2.5 (Raw ADC — check analog saturation first)
+        opt_max = thresholds.get("optimal_max", 300.0)
+        mod_max = thresholds.get("moderate_max", 450.0)
+        warn_max = thresholds.get("warning_max", 500.0)
 
-        if val <= opt_max:
-            return ParameterEvaluation(field_id, name, short_name, val, unit, "Good", "#10B981", 0, "Meets WHO 24-hr guideline (<= 12 µg/m³)")
+        if val >= 550.0:
+            return ParameterEvaluation(field_id, name, short_name, val, unit, "Saturated", "#F59E0B", 1, f"Sensor ceiling reached (~560.9 {unit}); physical concentration uncalibrated")
+        elif val <= opt_max:
+            return ParameterEvaluation(field_id, name, short_name, val, unit, "Normal", "#10B981", 0, f"Baseline particulate signal (<= {opt_max:.0f} {unit})")
         elif val <= mod_max:
-            return ParameterEvaluation(field_id, name, short_name, val, unit, "Moderate", "#F59E0B", 1, "Moderate fine dust (12.1–35.4 µg/m³)")
+            return ParameterEvaluation(field_id, name, short_name, val, unit, "Elevated", "#F59E0B", 1, f"Moderate particulate signal ({opt_max:.0f}–{mod_max:.0f} {unit})")
         elif val <= warn_max:
-            return ParameterEvaluation(field_id, name, short_name, val, unit, "Sensitive Risk", "#F97316", 2, "Unhealthy for sensitive groups (35.5–55.4 µg/m³)")
+            return ParameterEvaluation(field_id, name, short_name, val, unit, "Warning", "#F59E0B", 2, f"Elevated optical dust signal ({mod_max:.0f}–{warn_max:.0f} {unit})")
         else:
-            return ParameterEvaluation(field_id, name, short_name, val, unit, "Unhealthy", "#EF4444", 3, "High respirable particulate level (>55.4 µg/m³)")
+            return ParameterEvaluation(field_id, name, short_name, val, unit, "Critical", "#EF4444", 3, f"High particulate sensor signal (> {warn_max:.0f} {unit})")
 
     # Fallback default
     return ParameterEvaluation(field_id, name, short_name, val, unit, "Normal", "#10B981", 0, "Within normal operational bounds")

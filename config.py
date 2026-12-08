@@ -4,6 +4,7 @@ Channel ID: 3540991 | Name: AEROsense Air Quality | Access: PRIVATE
 """
 
 import os
+import sys
 from dataclasses import dataclass, field
 from typing import Dict, Any, Optional
 from dotenv import load_dotenv
@@ -12,8 +13,24 @@ from dotenv import load_dotenv
 load_dotenv()
 
 # ThingSpeak Channel Settings
+def _resolve_read_api_key() -> str:
+    """Resolve API key securely from environment variables first, falling back to Streamlit secrets only if loaded."""
+    env_key = os.environ.get("THINGSPEAK_READ_API_KEY", "").strip()
+    if env_key and env_key != "YOUR_READ_API_KEY_HERE":
+        return env_key
+    if "streamlit" in sys.modules:
+        try:
+            st = sys.modules["streamlit"]
+            if hasattr(st, "secrets") and "THINGSPEAK_READ_API_KEY" in st.secrets:
+                key = str(st.secrets["THINGSPEAK_READ_API_KEY"]).strip()
+                if key and key != "YOUR_READ_API_KEY":
+                    return key
+        except Exception:
+            pass
+    return env_key
+
 DEFAULT_CHANNEL_ID = int(os.environ.get("THINGSPEAK_CHANNEL_ID", "3540991").strip() or 3540991)
-DEFAULT_READ_API_KEY = os.environ.get("THINGSPEAK_READ_API_KEY", "").strip()
+DEFAULT_READ_API_KEY = _resolve_read_api_key()
 DEFAULT_CHANNEL_NAME = "AEROsense Air Quality"
 THINGSPEAK_BASE_URL = "https://api.thingspeak.com"
 
@@ -68,16 +85,15 @@ SENSOR_FIELDS: Dict[str, Dict[str, Any]] = {
         "id": "field3",
         "name": "Smoke",
         "short_name": "Smoke",
-        "default_unit": "ppm",
-        "alt_unit": "index",
+        "default_unit": "ADC",
+        "alt_unit": "ADC",
         "icon": "💨",
-        "precision": 1,
-        "description": "Combustion byproduct & smoke level",
-        # Thresholds (ppm / normalized sensor index)
+        "precision": 0,
+        "description": "Raw MQ-2 analog sensor reading (0–1023 scale; uncalibrated to ppm)",
         "thresholds": {
-            "optimal_max": 40.0,
-            "moderate_max": 90.0,
-            "warning_max": 180.0,
+            "optimal_max": 280.0,
+            "moderate_max": 320.0,
+            "warning_max": 340.0,
         },
         "default_calibration": {"scale": 1.0, "offset": 0.0},
     },
@@ -85,16 +101,15 @@ SENSOR_FIELDS: Dict[str, Dict[str, Any]] = {
         "id": "field4",
         "name": "Carbon Monoxide",
         "short_name": "CO",
-        "default_unit": "ppm",
-        "alt_unit": "ppm",
+        "default_unit": "ADC",
+        "alt_unit": "ADC",
         "icon": "⚠️",
-        "precision": 2,
-        "description": "Colorless, odorless toxic combustion gas (EPA/OSHA guidelines)",
-        # EPA/OSHA indoor thresholds (ppm): <9 normal, 9-25 moderate, 25-50 warning, >50 danger
+        "precision": 0,
+        "description": "Raw MQ-7 analog sensor reading (0–1023 scale; uncalibrated to ppm)",
         "thresholds": {
-            "optimal_max": 9.0,
-            "moderate_max": 25.0,
-            "warning_max": 50.0,
+            "optimal_max": 300.0,
+            "moderate_max": 350.0,
+            "warning_max": 400.0,
         },
         "default_calibration": {"scale": 1.0, "offset": 0.0},
     },
@@ -102,16 +117,15 @@ SENSOR_FIELDS: Dict[str, Dict[str, Any]] = {
         "id": "field5",
         "name": "Ammonia",
         "short_name": "NH3",
-        "default_unit": "ppm",
-        "alt_unit": "ppm",
+        "default_unit": "ADC",
+        "alt_unit": "ADC",
         "icon": "🧪",
-        "precision": 2,
-        "description": "Pungent alkaline gas from cleaning agents/waste",
-        # OSHA / NIOSH indoor exposure thresholds (ppm): <5 safe, 5-15 moderate, >15 irritant
+        "precision": 0,
+        "description": "Raw MQ-137 analog sensor reading (0–1023 scale; uncalibrated to ppm)",
         "thresholds": {
-            "optimal_max": 5.0,
-            "moderate_max": 15.0,
-            "warning_max": 25.0,
+            "optimal_max": 220.0,
+            "moderate_max": 280.0,
+            "warning_max": 350.0,
         },
         "default_calibration": {"scale": 1.0, "offset": 0.0},
     },
@@ -119,16 +133,15 @@ SENSOR_FIELDS: Dict[str, Dict[str, Any]] = {
         "id": "field6",
         "name": "Nitrogen Oxides",
         "short_name": "NOx",
-        "default_unit": "ppm",
-        "alt_unit": "ppb",
+        "default_unit": "ADC",
+        "alt_unit": "ADC",
         "icon": "🏭",
-        "precision": 3,
-        "description": "Combustion emissions & vehicle exhaust infiltration (WHO guideline)",
-        # WHO / EPA indoor thresholds (ppm): <0.05 clean, 0.05-0.10 moderate, >0.10 elevated
+        "precision": 0,
+        "description": "Raw MiCS-6814 analog sensor reading (0–1023 scale; uncalibrated to ppm)",
         "thresholds": {
-            "optimal_max": 0.05,
-            "moderate_max": 0.10,
-            "warning_max": 0.20,
+            "optimal_max": 180.0,
+            "moderate_max": 220.0,
+            "warning_max": 280.0,
         },
         "default_calibration": {"scale": 1.0, "offset": 0.0},
     },
@@ -136,16 +149,15 @@ SENSOR_FIELDS: Dict[str, Dict[str, Any]] = {
         "id": "field7",
         "name": "Particulate Matter 2.5",
         "short_name": "PM2.5",
-        "default_unit": "µg/m³",
-        "alt_unit": "µg/m³",
+        "default_unit": "ADC",
+        "alt_unit": "ADC",
         "icon": "🌫️",
         "precision": 1,
-        "description": "Fine respirable particles <= 2.5 micrometers (WHO 24h targets)",
-        # WHO / EPA 24h ambient bands: 0-12 Good, 12.1-35.4 Moderate, 35.5-55.4 Unhealthy for Sensitive, >55.5 Poor
+        "description": "Optical dust sensor raw ADC reading (ceiling at 560.9 ADC in archive)",
         "thresholds": {
-            "optimal_max": 12.0,
-            "moderate_max": 35.4,
-            "warning_max": 55.4,
+            "optimal_max": 300.0,
+            "moderate_max": 450.0,
+            "warning_max": 500.0,
         },
         "default_calibration": {"scale": 1.0, "offset": 0.0},
     },

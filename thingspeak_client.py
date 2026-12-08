@@ -1,26 +1,52 @@
 """
 ThingSpeak REST API Client for AEROsense Dashboard
-Handles secure communication, response parsing, rate limits, staleness detection, and error handling.
+Handles secure communication, response parsing, rate limits, staleness detection,
+field mapping, and Pandas DataFrame conversions.
 """
 
 import os
 import time
 import math
 import logging
+import threading
 from datetime import datetime, timezone, timedelta
-from typing import Dict, Any, Optional, List, Tuple
+from typing import Dict, Any, Optional, List, Tuple, Union
 from dataclasses import dataclass, field
 import requests
+import pandas as pd
+import numpy as np
 
 from config import (
     THINGSPEAK_BASE_URL,
     DEFAULT_CHANNEL_ID,
+    DEFAULT_CHANNEL_NAME,
     STALE_DATA_TIMEOUT_SECONDS,
     OFFLINE_TIMEOUT_SECONDS,
     SENSOR_FIELDS,
 )
 
 logger = logging.getLogger(__name__)
+
+# Standard Sensor Field Name Mapping
+FIELD_NAME_MAP: Dict[str, str] = {
+    "field1": "temperature",
+    "field2": "humidity",
+    "field3": "smoke",
+    "field4": "co",
+    "field5": "nh3",
+    "field6": "nox",
+    "field7": "pm25",
+}
+
+FRIENDLY_NAME_MAP: Dict[str, str] = {
+    "field1": "Temperature (°C)",
+    "field2": "Humidity (%)",
+    "field3": "Smoke (ADC)",
+    "field4": "Carbon Monoxide (ADC)",
+    "field5": "Ammonia (ADC)",
+    "field6": "Nitrogen Oxides (ADC)",
+    "field7": "PM2.5 (ADC)",
+}
 
 
 def format_elapsed_time(seconds: Optional[float]) -> str:
@@ -69,13 +95,43 @@ class TelemetryEntry:
     raw_values: Dict[str, Any]
     is_stale: bool = False
     is_demo: bool = False
+    source: str = "thingspeak"
+
+    def to_dict(self, include_mapped: bool = True) -> Dict[str, Any]:
+        """Convert entry into dictionary with optional mapped sensor names."""
+        res: Dict[str, Any] = {
+            "entry_id": self.entry_id,
+            "timestamp": self.timestamp,
+            "is_stale": self.is_stale,
+            "source": self.source,
+        }
+        for k, v in self.values.items():
+            res[k] = v
+            if include_mapped and k in FIELD_NAME_MAP:
+                res[FIELD_NAME_MAP[k]] = v
+        return res
 
 
 class ThingSpeakClient:
-    """Robust client for fetching ThingSpeak Channel telemetry."""
+    """Robust, reusable client for fetching ThingSpeak Channel telemetry."""
 
-    def __init__(self, channel_id: int = DEFAULT_CHANNEL_ID, read_api_key: Optional[str] = None):
+    def __init__(
+        self,
+        channel_id: int = DEFAULT_CHANNEL_ID,
+        read_api_key: Optional[str] = None,
+        base_url: str = THINGSPEAK_BASE_URL,
+        timeout: float = 8.0,
+        cache_ttl_seconds: float = 15.0,
+        max_retries: int = 2,
+        retry_backoff_seconds: float = 0.15,
+    ):
         self.channel_id = channel_id
+        self.base_url = base_url.rstrip("/")
+        self.timeout = timeout
+        self.cache_ttl_seconds = max(0.0, float(cache_ttl_seconds))
+        self.max_retries = max(0, int(max_retries))
+        self.retry_backoff_seconds = max(0.0, float(retry_backoff_seconds))
+
         # Secure credential hierarchy: argument -> environment variable -> empty
         self.read_api_key = (
             read_api_key
@@ -84,36 +140,95 @@ class ThingSpeakClient:
         )
         self.session = requests.Session()
         self.session.headers.update({
-            "User-Agent": "AEROsense-IndoorAirQuality-Dashboard/1.0",
+            "User-Agent": "AEROsense-IndoorAirQuality-Dashboard/2.0",
             "Accept": "application/json",
         })
         self._last_request_time = 0.0
+        self._cache_lock = threading.Lock()
+        self._cache: Dict[str, Tuple[float, Any]] = {}
+        self.last_latency_ms: Optional[float] = None
+        self.last_success_at: Optional[datetime] = None
+        self.last_error: Optional[str] = None
+        self.last_status: Optional[ChannelStatus] = None
 
     def set_api_key(self, api_key: str):
-        """Update the Read API key securely."""
+        """Update the Read API key securely and clear cached responses."""
         self.read_api_key = api_key.strip() if api_key else ""
+        self.invalidate_cache()
+
+    def invalidate_cache(self) -> None:
+        """Clear all cached ThingSpeak responses."""
+        with self._cache_lock:
+            self._cache.clear()
+
+    def _cache_get(self, key: str) -> Optional[Any]:
+        if self.cache_ttl_seconds <= 0:
+            return None
+        now_mono = time.monotonic()
+        with self._cache_lock:
+            item = self._cache.get(key)
+            if item is None:
+                return None
+            expires_at, value = item
+            if now_mono <= expires_at:
+                return value
+            self._cache.pop(key, None)
+            return None
+
+    def _cache_set(self, key: str, value: Any) -> None:
+        if self.cache_ttl_seconds <= 0:
+            return
+        with self._cache_lock:
+            self._cache[key] = (time.monotonic() + self.cache_ttl_seconds, value)
+
+    def _request_with_retry(
+        self,
+        url: str,
+        params: Dict[str, Any],
+        timeout: float,
+    ) -> requests.Response:
+        """Execute GET request with bounded exponential backoff on transient failures."""
+        attempt = 0
+        while True:
+            t0 = time.perf_counter()
+            self._last_request_time = time.time()
+            try:
+                response = self.session.get(url, params=params, timeout=timeout)
+                self.last_latency_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+                if response.status_code >= 500 and attempt < self.max_retries:
+                    attempt += 1
+                    time.sleep(self.retry_backoff_seconds * (2 ** (attempt - 1)))
+                    continue
+                return response
+            except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as exc:
+                self.last_latency_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+                if attempt >= self.max_retries:
+                    self.last_error = type(exc).__name__
+                    raise
+                attempt += 1
+                time.sleep(self.retry_backoff_seconds * (2 ** (attempt - 1)))
 
     def _parse_timestamp(self, ts_str: Optional[str]) -> Optional[datetime]:
-        """Parse ThingSpeak ISO8601 UTC timestamp to local datetime."""
+        """Parse ThingSpeak ISO8601 UTC timestamp to timezone-aware datetime."""
         if not ts_str:
             return None
         try:
-            # Format: '2026-11-04T11:20:30Z' or with offset
-            ts_clean = ts_str.replace("Z", "+00:00")
+            ts_clean = str(ts_str).strip().replace("Z", "+00:00")
             utc_dt = datetime.fromisoformat(ts_clean)
-            # Convert to local timezone
-            local_dt = utc_dt.astimezone()
-            return local_dt
+            # Ensure timezone awareness
+            if utc_dt.tzinfo is None:
+                utc_dt = utc_dt.replace(tzinfo=timezone.utc)
+            return utc_dt.astimezone()
         except Exception as e:
             logger.warning(f"Error parsing timestamp '{ts_str}': {e}")
             return None
 
     def _clean_float(self, raw_val: Any) -> Optional[float]:
-        """Safely convert sensor raw values to float, handling missing/null values."""
+        """Safely convert sensor raw values to float, preserving missing values."""
         if raw_val is None:
             return None
         val_str = str(raw_val).strip()
-        if not val_str or val_str.lower() in ("nan", "null", "none", "err", "--"):
+        if not val_str or val_str.lower() in ("nan", "null", "none", "err", "--", "na"):
             return None
         try:
             val = float(val_str)
@@ -123,12 +238,18 @@ class ThingSpeakClient:
         except (ValueError, TypeError):
             return None
 
-    def fetch_latest(self) -> Tuple[Optional[TelemetryEntry], ChannelStatus]:
+    def fetch_latest(self, use_cache: bool = True) -> Tuple[Optional[TelemetryEntry], ChannelStatus]:
         """
-        Fetch the most recent channel entry.
-        Never substitutes demo data. Returns explicit error status on failure.
+        Fetch the most recent channel entry from ThingSpeak REST API.
+        Uses short TTL caching when enabled and never fabricates sensor readings.
         """
-        url = f"{THINGSPEAK_BASE_URL}/channels/{self.channel_id}/feeds/last.json"
+        cache_key = f"latest:{self.channel_id}"
+        if use_cache:
+            cached = self._cache_get(cache_key)
+            if cached is not None:
+                return cached
+
+        url = f"{self.base_url}/channels/{self.channel_id}/feeds/last.json"
         params: Dict[str, Any] = {}
         if self.read_api_key:
             params["api_key"] = self.read_api_key
@@ -136,21 +257,23 @@ class ThingSpeakClient:
         now_local = datetime.now().astimezone()
 
         try:
-            self._last_request_time = time.time()
-            response = self.session.get(url, params=params, timeout=8.0)
+            response = self._request_with_retry(url, params=params, timeout=self.timeout)
 
+            # Check HTTP responses & ThingSpeak auth reject responses
             if response.status_code in (401, 403) or (response.status_code == 400 and response.text.strip() == "-1"):
-                return None, ChannelStatus(
+                status = ChannelStatus(
                     state="OFFLINE",
                     status_label="OFFLINE",
                     status_color="#EF4444",
                     api_connected=False,
                     sensor_active=False,
-                    error_message="ThingSpeak rejected the Read API Key (-1). Private channels require your valid 16-character Channel Read API Key.",
+                    error_message="ThingSpeak rejected the Read API Key (-1). Private channels require your valid Channel Read API Key.",
                     details="ThingSpeak API authentication failed: Check Channel Read API Key in .env",
                 )
+                self.last_status = status
+                return None, status
             elif response.status_code == 404:
-                return None, ChannelStatus(
+                status = ChannelStatus(
                     state="OFFLINE",
                     status_label="OFFLINE",
                     status_color="#EF4444",
@@ -159,18 +282,22 @@ class ThingSpeakClient:
                     error_message=f"ThingSpeak channel #{self.channel_id} not found.",
                     details="Channel not found on ThingSpeak servers.",
                 )
+                self.last_status = status
+                return None, status
             elif response.status_code == 429:
-                return None, ChannelStatus(
+                status = ChannelStatus(
                     state="STALE",
                     status_label="STALE",
                     status_color="#F59E0B",
                     api_connected=True,
                     sensor_active=False,
-                    error_message="ThingSpeak rate limit exceeded. Refresh interval must be >= 15s.",
+                    error_message="ThingSpeak rate limit exceeded. Minimum poll interval is 15 seconds.",
                     details="API rate limit hit. Throttling requests.",
                 )
+                self.last_status = status
+                return None, status
             elif response.status_code != 200:
-                return None, ChannelStatus(
+                status = ChannelStatus(
                     state="OFFLINE",
                     status_label="OFFLINE",
                     status_color="#EF4444",
@@ -179,10 +306,12 @@ class ThingSpeakClient:
                     error_message=f"HTTP Error {response.status_code}: {response.text[:100]}",
                     details=f"API error code {response.status_code}",
                 )
+                self.last_status = status
+                return None, status
 
             data = response.json()
             if not data or data == -1 or not isinstance(data, dict):
-                return None, ChannelStatus(
+                status = ChannelStatus(
                     state="OFFLINE",
                     status_label="OFFLINE",
                     status_color="#EF4444",
@@ -191,18 +320,15 @@ class ThingSpeakClient:
                     error_message="Channel has not recorded any feed entries yet.",
                     details="Channel exists, but 0 sensor records were found.",
                 )
+                self.last_status = status
+                return None, status
 
             entry_id = data.get("entry_id")
             raw_ts = data.get("created_at")
-            entry_dt = self._parse_timestamp(raw_ts)
-
-            if not entry_dt:
-                entry_dt = now_local
+            entry_dt = self._parse_timestamp(raw_ts) or now_local
 
             # Calculate time delta for stale data detection
-            diff_seconds = (now_local - entry_dt).total_seconds()
-            if diff_seconds < 0:
-                diff_seconds = 0.0
+            diff_seconds = max(0.0, (now_local - entry_dt).total_seconds())
 
             is_stale = diff_seconds > STALE_DATA_TIMEOUT_SECONDS
             is_offline = diff_seconds > OFFLINE_TIMEOUT_SECONDS
@@ -218,8 +344,8 @@ class ThingSpeakClient:
                     last_entry_time=entry_dt,
                     seconds_since_last=diff_seconds,
                     time_elapsed_display=elapsed_disp,
-                    error_message=f"No sensor data received in {elapsed_disp} (Sensor Connection Unavailable).",
-                    details=f"API link active, but sensor node is unresponsive (>15m).",
+                    error_message=f"No sensor data received in {elapsed_disp} (ESP32 Station Offline).",
+                    details="API link active, but physical sensor node is unresponsive (>15m).",
                 )
             elif is_stale:
                 status = ChannelStatus(
@@ -231,8 +357,8 @@ class ThingSpeakClient:
                     last_entry_time=entry_dt,
                     seconds_since_last=diff_seconds,
                     time_elapsed_display=elapsed_disp,
-                    error_message=f"No new sensor readings within expected interval ({elapsed_disp}).",
-                    details=f"API link active, but new sensor readings are delayed (>5m).",
+                    error_message=f"Sensor reading delayed ({elapsed_disp}).",
+                    details="API link active, but new sensor readings are delayed (>5m).",
                 )
             else:
                 status = ChannelStatus(
@@ -247,7 +373,6 @@ class ThingSpeakClient:
                     details=f"Live sensor telemetry active (last updated {elapsed_disp}).",
                 )
 
-            # Parse fields 1-7 safely
             values: Dict[str, Optional[float]] = {}
             for field_key in SENSOR_FIELDS.keys():
                 values[field_key] = self._clean_float(data.get(field_key))
@@ -259,31 +384,42 @@ class ThingSpeakClient:
                 raw_values=data,
                 is_stale=is_stale,
                 is_demo=False,
+                source="thingspeak_live",
             )
-            return entry, status
+            self.last_success_at = now_local
+            self.last_error = None
+            self.last_status = status
+            result = (entry, status)
+            if use_cache:
+                self._cache_set(cache_key, result)
+            return result
 
         except requests.exceptions.Timeout:
-            return None, ChannelStatus(
+            status = ChannelStatus(
                 state="OFFLINE",
                 status_label="OFFLINE",
                 status_color="#EF4444",
                 api_connected=False,
                 sensor_active=False,
-                error_message="ThingSpeak API took too long to respond (>8s).",
+                error_message=f"ThingSpeak API request timed out (>{self.timeout}s).",
                 details="HTTP request timed out.",
             )
+            self.last_status = status
+            return None, status
         except requests.exceptions.ConnectionError:
-            return None, ChannelStatus(
+            status = ChannelStatus(
                 state="OFFLINE",
                 status_label="OFFLINE",
                 status_color="#EF4444",
                 api_connected=False,
                 sensor_active=False,
-                error_message="Could not reach api.thingspeak.com. Check internet connection.",
+                error_message="Could not connect to api.thingspeak.com. Check network connectivity.",
                 details="Network connection error.",
             )
+            self.last_status = status
+            return None, status
         except Exception as e:
-            return None, ChannelStatus(
+            status = ChannelStatus(
                 state="OFFLINE",
                 status_label="OFFLINE",
                 status_color="#EF4444",
@@ -292,33 +428,49 @@ class ThingSpeakClient:
                 error_message=str(e),
                 details="Unexpected client error.",
             )
+            self.last_status = status
+            return None, status
 
     def fetch_historical(
         self,
         results: int = 100,
         minutes: Optional[int] = None,
         days: Optional[int] = None,
+        start: Optional[str] = None,
+        end: Optional[str] = None,
+        use_cache: bool = True,
     ) -> Tuple[List[TelemetryEntry], Optional[Dict[str, Any]], ChannelStatus]:
         """
         Fetch historical feeds for time-series analytics.
-        Uses results count or time windows (minutes/days).
+        Uses results count or time windows (minutes/days/start/end).
         """
-        url = f"{THINGSPEAK_BASE_URL}/channels/{self.channel_id}/feeds.json"
+        cache_key = f"hist:{self.channel_id}:{results}:{minutes}:{days}:{start}:{end}"
+        if use_cache:
+            cached = self._cache_get(cache_key)
+            if cached is not None:
+                return cached
+
+        url = f"{self.base_url}/channels/{self.channel_id}/feeds.json"
         params: Dict[str, Any] = {}
         if self.read_api_key:
             params["api_key"] = self.read_api_key
+
+        if start:
+            params["start"] = start
+        if end:
+            params["end"] = end
 
         if days is not None:
             params["days"] = min(days, 30)
         elif minutes is not None:
             params["minutes"] = min(minutes, 8000)
-        else:
+        elif not start and not end:
             params["results"] = min(max(results, 1), 8000)
 
         now_local = datetime.now().astimezone()
 
         try:
-            response = self.session.get(url, params=params, timeout=12.0)
+            response = self._request_with_retry(url, params=params, timeout=max(self.timeout, 12.0))
             if response.status_code in (401, 403) or (response.status_code == 400 and response.text.strip() == "-1"):
                 status = ChannelStatus(
                     state="OFFLINE",
@@ -328,6 +480,17 @@ class ThingSpeakClient:
                     sensor_active=False,
                     error_message="Invalid or missing Read API Key for private channel (-1).",
                     details="ThingSpeak API authentication failed for historical feed.",
+                )
+                return [], None, status
+            elif response.status_code == 429:
+                status = ChannelStatus(
+                    state="STALE",
+                    status_label="STALE",
+                    status_color="#F59E0B",
+                    api_connected=True,
+                    sensor_active=False,
+                    error_message="ThingSpeak rate limit exceeded.",
+                    details="API rate limit hit during historical query.",
                 )
                 return [], None, status
             elif response.status_code != 200:
@@ -361,6 +524,7 @@ class ThingSpeakClient:
                         raw_values=item,
                         is_stale=False,
                         is_demo=False,
+                        source="thingspeak_historical",
                     )
                 )
 
@@ -421,7 +585,12 @@ class ThingSpeakClient:
                     details="Channel feed is empty.",
                 )
 
-            return entries, channel_meta, status
+            self.last_success_at = now_local
+            self.last_error = None
+            result = (entries, channel_meta, status)
+            if use_cache:
+                self._cache_set(cache_key, result)
+            return result
 
         except Exception as e:
             status = ChannelStatus(
@@ -435,66 +604,130 @@ class ThingSpeakClient:
             )
             return [], None, status
 
-    @staticmethod
-    def generate_demo_dataset(points: int = 60, interval_seconds: int = 60) -> Tuple[List[TelemetryEntry], ChannelStatus]:
+    def entries_to_dataframe(
+        self,
+        entries: List[TelemetryEntry],
+        include_mapped_columns: bool = True,
+    ) -> pd.DataFrame:
         """
-        Generate realistic simulated telemetry for demonstration/testing purposes only.
-        ALWAYS explicitly flagged as is_demo=True.
+        Convert a list of TelemetryEntry objects into a structured Pandas DataFrame.
+        Includes original field1-field7 keys and mapped sensor columns.
         """
-        import random
-        random.seed(42)  # Consistent baseline pattern with gentle noise
+        if not entries:
+            cols = ["entry_id", "timestamp", "source"] + list(SENSOR_FIELDS.keys())
+            if include_mapped_columns:
+                cols += list(FIELD_NAME_MAP.values())
+            return pd.DataFrame(columns=cols)
 
-        now = datetime.now().astimezone()
-        entries: List[TelemetryEntry] = []
+        records = [e.to_dict(include_mapped=include_mapped_columns) for e in entries]
+        df = pd.DataFrame(records)
 
-        for i in range(points):
-            offset_seconds = (points - 1 - i) * interval_seconds
-            entry_time = now - timedelta(seconds=offset_seconds)
-            progress = i / max(1, points - 1)
+        # Standardize types
+        if "timestamp" in df.columns:
+            df["timestamp"] = pd.to_datetime(df["timestamp"], errors="coerce")
+            df = df.sort_values("timestamp").reset_index(drop=True)
 
-            # Diurnal-like slight variation
-            sin_wave = math.sin(progress * 2 * math.pi)
+        for fid in SENSOR_FIELDS.keys():
+            if fid in df.columns:
+                df[fid] = pd.to_numeric(df[fid], errors="coerce")
 
-            temp = 22.5 + 2.0 * sin_wave + random.uniform(-0.3, 0.3)
-            hum = 45.0 - 5.0 * sin_wave + random.uniform(-1.0, 1.0)
-            smoke = max(10.0, 25.0 + 8.0 * random.random() + (15.0 if 35 <= i <= 42 else 0.0))
-            co = max(1.0, 3.5 + 1.2 * random.random() + (4.0 if 35 <= i <= 42 else 0.0))
-            nh3 = max(0.5, 2.2 + 0.8 * random.random())
-            nox = max(0.01, 0.035 + 0.015 * sin_wave + random.uniform(-0.005, 0.005))
-            pm25 = max(5.0, 18.0 + 8.0 * sin_wave + (25.0 if 20 <= i <= 28 else 0.0) + random.uniform(-2.0, 2.0))
+        if include_mapped_columns:
+            for mapped_name in FIELD_NAME_MAP.values():
+                if mapped_name in df.columns:
+                    df[mapped_name] = pd.to_numeric(df[mapped_name], errors="coerce")
 
-            vals = {
-                "field1": round(temp, 1),
-                "field2": round(hum, 1),
-                "field3": round(smoke, 1),
-                "field4": round(co, 2),
-                "field5": round(nh3, 2),
-                "field6": round(nox, 3),
-                "field7": round(pm25, 1),
-            }
+        return df
 
-            entries.append(
-                TelemetryEntry(
-                    entry_id=1000 + i,
-                    timestamp=entry_time,
-                    values=vals,
-                    raw_values=vals,
-                    is_stale=False,
-                    is_demo=True,
-                )
+    def fetch_historical_dataframe(
+        self,
+        results: int = 100,
+        minutes: Optional[int] = None,
+        days: Optional[int] = None,
+        include_mapped_columns: bool = True,
+    ) -> Tuple[pd.DataFrame, ChannelStatus]:
+        """Fetch historical readings and return directly as a clean Pandas DataFrame."""
+        entries, _, status = self.fetch_historical(results=results, minutes=minutes, days=days)
+        df = self.entries_to_dataframe(entries, include_mapped_columns=include_mapped_columns)
+        return df, status
+
+    def fetch_latest_dataframe(
+        self,
+        include_mapped_columns: bool = True,
+    ) -> Tuple[pd.DataFrame, ChannelStatus]:
+        """Fetch latest reading and return as a single-row Pandas DataFrame."""
+        entry, status = self.fetch_latest()
+        if entry:
+            df = self.entries_to_dataframe([entry], include_mapped_columns=include_mapped_columns)
+        else:
+            df = self.entries_to_dataframe([], include_mapped_columns=include_mapped_columns)
+        return df, status
+
+    def fetch_paginated_historical(
+        self,
+        start: Optional[str] = None,
+        end: Optional[str] = None,
+        max_batches: int = 10,
+        batch_results: int = 8000,
+    ) -> Tuple[List[TelemetryEntry], Optional[Dict[str, Any]], ChannelStatus]:
+        """
+        Paginate backwards across ThingSpeak historical feeds (>8000 rows limit per request).
+        Stops when empty or reached start bound or max_batches.
+        """
+        collected: List[TelemetryEntry] = []
+        seen_keys = set()
+        cursor_end = end
+        last_meta: Optional[Dict[str, Any]] = None
+        last_status: Optional[ChannelStatus] = None
+
+        for _ in range(max(1, int(max_batches))):
+            entries, meta, status = self.fetch_historical(
+                results=batch_results,
+                start=start,
+                end=cursor_end,
+                use_cache=False,
             )
+            last_meta = meta or last_meta
+            last_status = status
+            if not entries:
+                break
 
-        demo_status = ChannelStatus(
-            state="DEMO",
-            status_label="DEMO MODE",
-            status_color="#8B5CF6",
-            api_connected=False,
-            sensor_active=False,
-            last_entry_time=now,
-            seconds_since_last=0.0,
-            time_elapsed_display="Just now",
-            details="Simulated offline telemetry for demonstration and layout verification.",
-            is_demo=True,
-        )
+            batch_added = 0
+            for item in entries:
+                dedupe_key = (item.entry_id, item.timestamp.isoformat())
+                if dedupe_key not in seen_keys:
+                    seen_keys.add(dedupe_key)
+                    collected.append(item)
+                    batch_added += 1
 
-        return entries, demo_status
+            if batch_added == 0 or len(entries) < min(batch_results, 8000):
+                break
+
+            earliest_ts = min(e.timestamp for e in entries)
+            cursor_end = (earliest_ts - timedelta(seconds=1)).astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+
+        collected.sort(key=lambda e: e.timestamp)
+        if last_status is None:
+            last_status = ChannelStatus(
+                state="OFFLINE",
+                status_label="OFFLINE",
+                status_color="#EF4444",
+                api_connected=False,
+                sensor_active=False,
+                error_message="No historical batches executed.",
+            )
+        return collected, last_meta, last_status
+
+    @staticmethod
+    def get_field_mapping() -> Dict[str, Dict[str, str]]:
+        """Return full mapping information between fields and sensor identities."""
+        res: Dict[str, Dict[str, str]] = {}
+        for fid, cfg in SENSOR_FIELDS.items():
+            res[fid] = {
+                "field_id": fid,
+                "mapped_name": FIELD_NAME_MAP.get(fid, fid),
+                "friendly_name": FRIENDLY_NAME_MAP.get(fid, cfg.get("name", fid)),
+                "display_name": cfg.get("name", fid),
+                "unit": cfg.get("default_unit", ""),
+                "description": cfg.get("description", ""),
+            }
+        return res
