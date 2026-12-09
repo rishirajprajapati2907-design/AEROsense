@@ -1440,7 +1440,12 @@ if st.session_state.get("nav_page", "Overview") == "Overview":
                 pin_hint=pin_hint,
             )
             spark = render_sparkline(df_hist, f_id, cfg["color"], unit=disp_unit)
-            st.plotly_chart(spark, use_container_width=True, config={"displayModeBar": False})
+            st.plotly_chart(
+    spark,
+    use_container_width=True,
+    config={"displayModeBar": False},
+    key=f"spark_{f_id}",
+)
             if st.button(f"Explore {cfg['short']} →", key=f"btn_explore_{f_id}", use_container_width=True):
                 st.session_state.selected_sensor = f_id
                 navigate_to_page("Sensor Explorer")
