@@ -1463,7 +1463,6 @@ if st.session_state.get("nav_page", "Overview") == "Overview":
                 height=295,
                 temp_unit=temp_unit_symbol,
             )
-            st.plotly_chart(fig_th, width="stretch", config={"displayModeBar": True})
 
     with ch_col2:
         with st.container(border=True):
@@ -1476,8 +1475,13 @@ if st.session_state.get("nav_page", "Overview") == "Overview":
                 height=295,
                 temp_unit=temp_unit_symbol,
             )
-            st.plotly_chart(fig_gas, width="stretch", config={"displayModeBar": True})
-
+            try:
+                if isinstance(fig_gas, go.Figure) and fig_gas.data:
+                    st.plotly_chart(fig_gas, width="stretch", config={"displayModeBar": True})
+                else:
+                    st.info("Multi-gas trace data unavailable.")
+            except Exception as chart_err:
+                st.warning(f"Gas chart skipped: {chart_err}")
     # F. Recent Activity & Statistical Outliers
     st.markdown("### 🛡️ Recent Activity & Statistical Outliers")
     if not ANOMALIES_DF.empty:
