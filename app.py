@@ -621,19 +621,19 @@ if not is_authenticated():
         c_nav_home, c_nav_about = st.columns(2)
         with c_nav_home:
             home_is_active = (st.session_state.public_nav == "home")
-            if st.button("Home", type="primary" if home_is_active else "secondary", width="stretch", key="pub_nav_home_btn"):
+            if st.button("Home", type="primary" if home_is_active else "secondary", use_container_width=True, key="pub_nav_home_btn"):
                 st.session_state.public_nav = "home"
                 st.rerun()
         with c_nav_about:
             about_is_active = (st.session_state.public_nav == "about")
-            if st.button("About", type="primary" if about_is_active else "secondary", width="stretch", key="pub_nav_about_btn"):
+            if st.button("About", type="primary" if about_is_active else "secondary", use_container_width=True, key="pub_nav_about_btn"):
                 st.session_state.public_nav = "about"
                 st.rerun()
 
     with pub_col_cta:
         st.html("<div style='height:4px;'></div>")
         login_is_active = (st.session_state.public_nav == "login")
-        if st.button("Explore Analytics ↗", type="primary", width="stretch", key="pub_nav_explore_btn"):
+        if st.button("Explore Analytics ↗", type="primary", use_container_width=True, key="pub_nav_explore_btn"):
             st.session_state.public_nav = "login"
             st.rerun()
 
@@ -863,7 +863,7 @@ with st.sidebar:
             btn_label,
             key=f"nav_{target_page}",
             type="primary" if is_active else "secondary",
-            width="stretch",
+            use_container_width=True,
             help=f"{label}: {help_text}" if is_compact else help_text,
             on_click=navigate_to_page,
             args=(target_page, False),
@@ -931,7 +931,7 @@ with st.sidebar:
         "⚙️" if is_compact else "⚙️  Settings",
         key="nav_Settings",
         type="primary" if is_settings_active else "secondary",
-        width="stretch",
+        use_container_width=True,
         help="System configuration, sensor threshold limits, database backups, and theme",
         on_click=navigate_to_page,
         args=("Settings", False),
@@ -995,7 +995,7 @@ with st.sidebar:
         </div>
         """).strip())
 
-    if st.button("🚪" if is_compact else "🚪 Logout", key="btn_sidebar_logout", help="Log out of AEROsense dashboard session", width="stretch"):
+    if st.button("🚪" if is_compact else "🚪 Logout", key="btn_sidebar_logout", help="Log out of AEROsense dashboard session", use_container_width=True):
         logout_user()
         st.rerun()
 
@@ -1364,7 +1364,7 @@ if st.session_state.get("nav_page", "Overview") == "Overview":
                 status_color=assessment.overall_color,
                 height=315,
             )
-            st.plotly_chart(gauge_fig, width="stretch", config={"displayModeBar": False})
+            st.plotly_chart(gauge_fig, use_container_width=True, config={"displayModeBar": False})
             st.caption("Preliminary severity index calibrated across raw ADC and comfort bands (excludes saturated PM2.5 ceiling).")
 
     with v_col2:
@@ -1425,8 +1425,8 @@ if st.session_state.get("nav_page", "Overview") == "Overview":
                 pin_hint=pin_hint,
             )
             spark = render_sparkline(df_hist, f_id, cfg["color"], unit=disp_unit)
-            st.plotly_chart(spark, width="stretch", config={"displayModeBar": False})
-            if st.button(f"Explore {cfg['short']} →", key=f"btn_explore_{f_id}", width="stretch"):
+            st.plotly_chart(spark, use_container_width=True, config={"displayModeBar": False})
+            if st.button(f"Explore {cfg['short']} →", key=f"btn_explore_{f_id}", use_container_width=True):
                 st.session_state.selected_sensor = f_id
                 navigate_to_page("Sensor Explorer")
 
@@ -1447,7 +1447,7 @@ if st.session_state.get("nav_page", "Overview") == "Overview":
             pin_hint="Multi-Model",
         )
         st.html("<div style='height:44px;display:flex;align-items:center;font-size:0.75rem;color:#AAB6B2;'>5 outlier engines active · PM2.5 ceiling flagged</div>")
-        if st.button("Audit Anomalies →", key="btn_explore_anomalies_shortcut", width="stretch", type="primary"):
+        if st.button("Audit Anomalies →", key="btn_explore_anomalies_shortcut", use_container_width=True, type="primary"):
             navigate_to_page("Anomaly Detection")
 
     # E. Environmental Trends Preview
@@ -1477,7 +1477,7 @@ if st.session_state.get("nav_page", "Overview") == "Overview":
             )
             try:
                 if isinstance(fig_gas, go.Figure) and fig_gas.data:
-                    st.plotly_chart(fig_gas, width="stretch", config={"displayModeBar": True})
+                    st.plotly_chart(fig_gas, use_container_width=True, config={"displayModeBar": True})
                 else:
                     st.info("Multi-gas trace data unavailable.")
             except Exception as chart_err:
@@ -1597,7 +1597,7 @@ elif st.session_state.nav_page == "Live Monitoring":
         poll_interval = st.selectbox("Interval:", ["15s", "30s", "60s"], index=0, label_visibility="collapsed")
 
     with ctrl_col3:
-        if st.button("🔄 Synchronize Telemetry", width="stretch", type="primary"):
+        if st.button("🔄 Synchronize Telemetry", use_container_width=True, type="primary"):
             with st.spinner("Synchronizing ThingSpeak REST Stream & Updating Database..."):
                 sync_res = sync_service.sync_latest(force=True)
                 st.session_state["_last_ts_fetch_time"] = 0.0
@@ -1721,7 +1721,7 @@ elif st.session_state.nav_page == "Live Monitoring":
             status_text="SYNCED",
             status_color="#B7F34A",
         )
-        if st.button("Open Historical Trends →", key="btn_live_to_hist", width="stretch"):
+        if st.button("Open Historical Trends →", key="btn_live_to_hist", use_container_width=True):
             navigate_to_page("Historical Analytics")
 
     # Live Feed Multi-Channel Stream Chart
@@ -1744,7 +1744,7 @@ elif st.session_state.nav_page == "Live Monitoring":
                 temp_unit=temp_unit_symbol,
                 show_rangeslider=True,
             )
-            st.plotly_chart(fig_live, width="stretch", config={"displayModeBar": True})
+            st.plotly_chart(fig_live, use_container_width=True, config={"displayModeBar": True})
     else:
         render_empty_state("📡", "No Channels Selected", "Select at least one telemetry channel above to inspect the live feed.")
 
@@ -1865,7 +1865,7 @@ elif st.session_state.nav_page in ("Analytics", "Historical Analytics"):
     with ha_col2:
         if not df_filtered.empty:
             csv_slice = df_filtered.to_csv(index=False).encode("utf-8")
-            st.download_button("📥 Export Filtered CSV", csv_slice, f"aerosense_{start_d}_{end_d}.csv", "text/csv", width="stretch")
+            st.download_button("📥 Export Filtered CSV", csv_slice, f"aerosense_{start_d}_{end_d}.csv", "text/csv", use_container_width=True)
 
     if df_filtered.empty or not sel_fields:
         render_empty_state(
@@ -1911,7 +1911,7 @@ elif st.session_state.nav_page in ("Analytics", "Historical Analytics"):
                     temp_unit=temp_unit_symbol,
                     show_rangeslider=True,
                 )
-                st.plotly_chart(fig_ha, width="stretch", config={"displayModeBar": True})
+                st.plotly_chart(fig_ha, use_container_width=True, config={"displayModeBar": True})
 
             show_all_grid = st.checkbox("Show Individual Trend Cards for All 7 Channels (Temp, RH, Smoke, CO, NH₃, NOx, PM2.5)", value=False, key="ha_all7_grid")
             if show_all_grid:
@@ -1931,14 +1931,14 @@ elif st.session_state.nav_page in ("Analytics", "Historical Analytics"):
                                 height=250,
                                 temp_unit=temp_unit_symbol,
                             )
-                            st.plotly_chart(f_single, width="stretch", config={"displayModeBar": False})
+                            st.plotly_chart(f_single, use_container_width=True, config={"displayModeBar": False})
 
         with tab_patterns:
             pat_c1, pat_c2 = st.columns([1.15, 1.0])
             with pat_c1:
                 with st.container(border=True):
                     fig_diu = build_hourly_diurnal_chart(df_filtered, sel_fields, SENSORS, height=340)
-                    st.plotly_chart(fig_diu, width="stretch", config={"displayModeBar": True})
+                    st.plotly_chart(fig_diu, use_container_width=True, config={"displayModeBar": True})
                     st.caption("Electric Lime stars (★) mark the peak hour of day (UTC) per channel.")
             with pat_c2:
                 with st.container(border=True):
@@ -1949,7 +1949,7 @@ elif st.session_state.nav_page in ("Analytics", "Historical Analytics"):
                         key="ha_weekly_field",
                     )
                     fig_wk = build_weekly_pattern_chart(df_filtered, wk_field, SENSORS[wk_field], height=290)
-                    st.plotly_chart(fig_wk, width="stretch", config={"displayModeBar": False})
+                    st.plotly_chart(fig_wk, use_container_width=True, config={"displayModeBar": False})
 
             # Daily summary bar chart
             with st.container(border=True):
@@ -1971,7 +1971,7 @@ elif st.session_state.nav_page in ("Analytics", "Historical Analytics"):
                         xaxis_title="Calendar Date",
                         yaxis_title=f"Mean ({SENSORS[p_f]['unit']})",
                     )
-                    st.plotly_chart(fig_day, width="stretch", config={"displayModeBar": True})
+                    st.plotly_chart(fig_day, use_container_width=True, config={"displayModeBar": True})
 
         with tab_compare:
             # Split selected timeline cleanly into First Half vs Second Half for real Period-over-Period comparison
@@ -1999,7 +1999,7 @@ elif st.session_state.nav_page in ("Analytics", "Historical Analytics"):
                 with st.container(border=True):
                     if comp_rows:
                         fig_pc = build_period_comparison_chart(comp_rows, height=330)
-                        st.plotly_chart(fig_pc, width="stretch", config={"displayModeBar": True})
+                        st.plotly_chart(fig_pc, use_container_width=True, config={"displayModeBar": True})
                         st.caption("Compares second half of the selected window against the immediately preceding first half.")
                     else:
                         render_empty_state("⚖️", "Need More Samples", "Select a wider date window (at least 10 rows) for period comparison.")
@@ -2009,7 +2009,7 @@ elif st.session_state.nav_page in ("Analytics", "Historical Analytics"):
                         st.markdown("#### Period Shift Breakdown")
                         df_comp_tbl = pd.DataFrame(comp_rows)
                         df_comp_tbl.columns = ["Sensor", "Unit", "Prior Half Mean", "Recent Half Mean", "Shift (%)"]
-                        st.dataframe(df_comp_tbl, width="stretch", hide_index=True)
+                        st.dataframe(df_comp_tbl, use_container_width=True, hide_index=True)
 
             # Bivariate Scatter with OLS Regression
             with st.container(border=True):
@@ -2050,7 +2050,7 @@ elif st.session_state.nav_page in ("Analytics", "Historical Analytics"):
                     yaxis_title=f"{SENSORS[sc_y]['name']} ({SENSORS[sc_y]['unit']})",
                 )
                 fig_sc.update_layout(hovermode="closest")
-                st.plotly_chart(fig_sc, width="stretch", config={"displayModeBar": True})
+                st.plotly_chart(fig_sc, use_container_width=True, config={"displayModeBar": True})
 
         with tab_corr:
             dc1, dc2 = st.columns([1, 1])
@@ -2064,12 +2064,12 @@ elif st.session_state.nav_page in ("Analytics", "Historical Analytics"):
                         method=corr_method,
                         height=350,
                     )
-                    st.plotly_chart(fig_c, width="stretch", config={"displayModeBar": True})
+                    st.plotly_chart(fig_c, use_container_width=True, config={"displayModeBar": True})
             with dc2:
                 with st.container(border=True):
                     norm_box = st.toggle("Normalize Channels (0–100%) for Cross-Unit Comparison", value=True, key="ha_norm_box")
                     fig_bx = build_multi_boxplot(df_filtered, sel_fields, SENSORS, height=350, normalize=norm_box)
-                    st.plotly_chart(fig_bx, width="stretch", config={"displayModeBar": True})
+                    st.plotly_chart(fig_bx, use_container_width=True, config={"displayModeBar": True})
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -2146,23 +2146,23 @@ elif st.session_state.nav_page == "Sensor Explorer":
     with dist_c1:
         with st.container(border=True):
             fig_hist = build_distribution_histogram(df_hist[sel_probe], p_cfg, height=300)
-            st.plotly_chart(fig_hist, width="stretch", config={"displayModeBar": True})
+            st.plotly_chart(fig_hist, use_container_width=True, config={"displayModeBar": True})
 
     with dist_c2:
         with st.container(border=True):
             fig_box = build_multi_boxplot(df_hist, [sel_probe], SENSORS, height=300, normalize=False)
-            st.plotly_chart(fig_box, width="stretch", config={"displayModeBar": True})
+            st.plotly_chart(fig_box, use_container_width=True, config={"displayModeBar": True})
 
     # Full Historical Trace with Statistical Anomaly Markers Overlaid
     probe_anoms = ANOMALIES_DF[ANOMALIES_DF["field"] == sel_probe] if not ANOMALIES_DF.empty and "field" in ANOMALIES_DF.columns else pd.DataFrame()
     with st.container(border=True):
         fig_ts = build_anomaly_timeline_chart(df_hist, sel_probe, p_cfg, probe_anoms, height=350, show_rangeslider=True)
-        st.plotly_chart(fig_ts, width="stretch", config={"displayModeBar": True})
+        st.plotly_chart(fig_ts, use_container_width=True, config={"displayModeBar": True})
 
     # Sensor-specific 24-Hour Diurnal Cycle
     with st.container(border=True):
         fig_probe_diu = build_hourly_diurnal_chart(df_hist, [sel_probe], SENSORS, height=290)
-        st.plotly_chart(fig_probe_diu, width="stretch", config={"displayModeBar": True})
+        st.plotly_chart(fig_probe_diu, use_container_width=True, config={"displayModeBar": True})
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -2328,7 +2328,7 @@ elif st.session_state.nav_page in ("AI Predictions", "AI Intelligence"):
                         target_unit,
                         height=370,
                     )
-                    st.plotly_chart(fig_fc, width="stretch", config={"displayModeBar": True})
+                    st.plotly_chart(fig_fc, use_container_width=True, config={"displayModeBar": True})
 
                 with st.container(border=True):
                     st.markdown("#### 🔍 Explainable Forecast Rationale")
@@ -2341,7 +2341,7 @@ elif st.session_state.nav_page in ("AI Predictions", "AI Intelligence"):
                 with bm1:
                     with st.container(border=True):
                         fig_bench = build_model_benchmark_chart(m_evals, selected_model=eval_data.get("best_model"), height=300)
-                        st.plotly_chart(fig_bench, width="stretch", config={"displayModeBar": True})
+                        st.plotly_chart(fig_bench, use_container_width=True, config={"displayModeBar": True})
                 with bm2:
                     with st.container(border=True):
                         st.markdown(f"#### Holdout Benchmark Metrics ({eval_data.get('test_samples', 0):,} Test Samples)")
@@ -2356,7 +2356,7 @@ elif st.session_state.nav_page in ("AI Predictions", "AI Intelligence"):
                                     "R²": f"{m_stats['r2']:.4f}" if m_stats.get("r2") is not None else "--",
                                     "MAPE": f"{m_stats['mape']:.2f}%" if m_stats.get("mape") is not None else "N/A",
                                 })
-                        st.dataframe(pd.DataFrame(comp_rows), width="stretch", hide_index=True)
+                        st.dataframe(pd.DataFrame(comp_rows), use_container_width=True, hide_index=True)
 
                 # Holdout Validation (Actual vs Predicted) & Prediction Error Residuals
                 holdout_preview = cur_metrics.get("holdout_preview") or {}
@@ -2365,23 +2365,23 @@ elif st.session_state.nav_page in ("AI Predictions", "AI Intelligence"):
                     with err_c1:
                         with st.container(border=True):
                             fig_hv = build_holdout_validation_chart(holdout_preview, active_model, target_unit, height=300)
-                            st.plotly_chart(fig_hv, width="stretch", config={"displayModeBar": True})
+                            st.plotly_chart(fig_hv, use_container_width=True, config={"displayModeBar": True})
                     with err_c2:
                         with st.container(border=True):
                             fig_err = build_prediction_error_chart(holdout_preview, active_model, target_unit, height=300)
-                            st.plotly_chart(fig_err, width="stretch", config={"displayModeBar": True})
+                            st.plotly_chart(fig_err, use_container_width=True, config={"displayModeBar": True})
 
                 # Feature Importances (if RandomForest valid)
                 rf_imp = m_evals.get("RandomForest", {}).get("feature_importances", {})
                 if rf_imp:
                     with st.container(border=True):
                         fig_imp = build_feature_importance_chart(rf_imp, height=280)
-                        st.plotly_chart(fig_imp, width="stretch", config={"displayModeBar": False})
+                        st.plotly_chart(fig_imp, use_container_width=True, config={"displayModeBar": False})
 
             with ai_tab3:
                 with st.container(border=True):
                     fig_diu = build_hourly_diurnal_chart(df_hist, ["field1", "field2", "field3", "field4"], SENSORS, height=330)
-                    st.plotly_chart(fig_diu, width="stretch", config={"displayModeBar": True})
+                    st.plotly_chart(fig_diu, use_container_width=True, config={"displayModeBar": True})
 
                 with st.container(border=True):
                     st.markdown("#### 🛡️ Sensor Statistical Reliability Audit")
@@ -2403,7 +2403,7 @@ elif st.session_state.nav_page in ("AI Predictions", "AI Intelligence"):
                             "Std Dev": f"{std_v:.2f}",
                             "Reliability State": rel_flag,
                         })
-                    st.dataframe(pd.DataFrame(rel_rows), width="stretch", hide_index=True)
+                    st.dataframe(pd.DataFrame(rel_rows), use_container_width=True, hide_index=True)
         else:
             render_error_state("Forecasting Unavailable", forecast_res.get("error", "Unable to generate forecast for selected sensor."))
 
@@ -2479,7 +2479,7 @@ elif st.session_state.nav_page == "Anomaly Detection":
                 df_win = df_hist[(df_hist["timestamp"].dt.date >= an_start_d) & (df_hist["timestamp"].dt.date <= an_end_d)]
                 anom_pts = anom_filtered[anom_filtered["field"] == primary_anom_field] if not anom_filtered.empty else pd.DataFrame()
                 fig_at = build_anomaly_timeline_chart(df_win, primary_anom_field, cfg_an, anom_pts, height=345)
-                st.plotly_chart(fig_at, width="stretch", config={"displayModeBar": True})
+                st.plotly_chart(fig_at, use_container_width=True, config={"displayModeBar": True})
             else:
                 render_empty_state("🛡️", "Select a Channel", "Choose at least one sensor channel above to plot its outlier timeline.")
 
@@ -2500,7 +2500,7 @@ elif st.session_state.nav_page == "Anomaly Detection":
                 )
                 apply_aerosense_chart_theme(fig_m, title="Outlier Share by Algorithm", height=365, xaxis_title="Detections")
                 fig_m.update_layout(yaxis=dict(autorange="reversed"), hovermode="closest")
-                st.plotly_chart(fig_m, width="stretch", config={"displayModeBar": False})
+                st.plotly_chart(fig_m, use_container_width=True, config={"displayModeBar": False})
             else:
                 render_empty_state("📊", "No Filtered Events", "No anomaly detections matched the current filters.")
 
@@ -2510,7 +2510,7 @@ elif st.session_state.nav_page == "Anomaly Detection":
         disp_anom = anom_filtered[cols_to_disp].copy()
         disp_anom["timestamp"] = pd.to_datetime(disp_anom["timestamp"]).dt.strftime("%Y-%m-%d %H:%M UTC")
         disp_anom.columns = [c.replace("_", " ").title() for c in cols_to_disp]
-        st.dataframe(disp_anom, width="stretch", hide_index=True)
+        st.dataframe(disp_anom, use_container_width=True, hide_index=True)
     else:
         render_empty_state("🎉", "Clean Filtered Window", "No anomaly incidents matched the selected sensor, date window, algorithm, or severity filter.")
 
@@ -2561,7 +2561,7 @@ elif st.session_state.nav_page == "Reports":
                         data=pdf_bytes,
                         file_name=f"AEROsense_Environmental_Audit_{ts_stamp}.pdf",
                         mime="application/pdf",
-                        width="stretch",
+                        use_container_width=True,
                         type="primary",
                     )
                 except Exception as e:
@@ -2579,7 +2579,7 @@ elif st.session_state.nav_page == "Reports":
                         data=excel_bytes,
                         file_name=f"AEROsense_Dataset_{ts_stamp}.xlsx",
                         mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                        width="stretch",
+                        use_container_width=True,
                         type="primary",
                     )
                 except Exception as e:
@@ -2589,13 +2589,13 @@ elif st.session_state.nav_page == "Reports":
         c1, c2, c3 = st.columns(3)
         with c1:
             csv_full = report_service.generate_readings_csv(df_hist)
-            st.download_button("📥 Full Readings CSV", csv_full, "aerosense_readings.csv", "text/csv", width="stretch")
+            st.download_button("📥 Full Readings CSV", csv_full, "aerosense_readings.csv", "text/csv", use_container_width=True)
         with c2:
             csv_anom = report_service.generate_anomalies_csv()
-            st.download_button("📥 Anomaly Incident Log CSV", csv_anom, "aerosense_anomalies.csv", "text/csv", width="stretch")
+            st.download_button("📥 Anomaly Incident Log CSV", csv_anom, "aerosense_anomalies.csv", "text/csv", use_container_width=True)
         with c3:
             csv_stats = report_service.csv_exporter.export_summary_csv(df_hist)
-            st.download_button("📥 Statistical Metrics CSV", csv_stats, "aerosense_statistics.csv", "text/csv", width="stretch")
+            st.download_button("📥 Statistical Metrics CSV", csv_stats, "aerosense_statistics.csv", "text/csv", use_container_width=True)
 
         st.markdown("#### 📋 Sensor Compliance & Parameter Audit Breakdown")
         rep_rows = []
@@ -2613,7 +2613,7 @@ elif st.session_state.nav_page == "Reports":
                 "Valid Count": st_val["count"],
                 "Anomalies": an_cnt,
             })
-        st.dataframe(pd.DataFrame(rep_rows), width="stretch", hide_index=True)
+        st.dataframe(pd.DataFrame(rep_rows), use_container_width=True, hide_index=True)
 
     with tab_daily:
         st.markdown("### 📅 Daily Environmental Audit Rollup")
@@ -2648,7 +2648,7 @@ elif st.session_state.nav_page == "Reports":
                         "Std Dev": s_vals["std"],
                         "Peak Hour (UTC)": f"{daily_res['peak_hours'].get(s_chan, 'N/A')}:00",
                     })
-                st.dataframe(pd.DataFrame(d_rows), width="stretch", hide_index=True)
+                st.dataframe(pd.DataFrame(d_rows), use_container_width=True, hide_index=True)
 
             st.markdown("#### 💡 Environmental Observations")
             for obs in daily_res.get("observations", []):
@@ -2683,7 +2683,7 @@ elif st.session_state.nav_page == "Reports":
                 "anomalies": "Anomalies",
                 "score": "Score (/100)",
             })
-            st.dataframe(disp_wb, width="stretch", hide_index=True)
+            st.dataframe(disp_wb, use_container_width=True, hide_index=True)
 
         st.markdown("#### 💡 Weekly Observations & Action Items")
         for w_obs in weekly_res.get("observations", []):
@@ -2743,7 +2743,7 @@ elif st.session_state.nav_page in ("Alerts & Notifications", "Notifications", "A
                 label_visibility="collapsed",
             )
         with f_col4:
-            if st.button("✓ Mark All as Read", width="stretch", type="secondary"):
+            if st.button("✓ Mark All as Read", use_container_width=True, type="secondary"):
                 notif_service.mark_all_as_read()
                 st.rerun()
 
@@ -2791,11 +2791,11 @@ elif st.session_state.nav_page in ("Alerts & Notifications", "Notifications", "A
                 btn_c1, btn_c2, _ = st.columns([1, 1, 6])
                 with btn_c1:
                     if not is_read:
-                        if st.button("Mark Read", key=f"read_{nid}", width="stretch"):
+                        if st.button("Mark Read", key=f"read_{nid}", use_container_width=True):
                             notif_service.mark_as_read(nid)
                             st.rerun()
                 with btn_c2:
-                    if st.button("Delete", key=f"del_{nid}", width="stretch"):
+                    if st.button("Delete", key=f"del_{nid}", use_container_width=True):
                         notif_service.delete_notification(nid)
                         st.rerun()
         else:
