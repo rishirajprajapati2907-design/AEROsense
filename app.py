@@ -1,4 +1,4 @@
-"""
+"""width="stretch"
 AEROsense — AI-Powered Indoor Air Quality Monitoring and Prediction System
 Phase 1: The Complete Frontend Foundation
 Theme: MIDNIGHT ATMOSPHERE
