@@ -1215,7 +1215,7 @@ def apply_midnight_layout(fig, title="", height=320, yaxis_title="", xaxis_title
         xaxis_title=xaxis_title,
         show_rangeslider=show_rangeslider,
     )
-    def render_sparkline(df, col, color="#B7F34A", unit="", **kwargs):
+        def render_sparkline(df, col, color="#B7F34A", unit="", **kwargs):
     fig = go.Figure()
     if df is not None and not getattr(df, "empty", True) and col in df.columns:
         s = df[col].dropna().tail(200)
@@ -1238,6 +1238,7 @@ def apply_midnight_layout(fig, title="", height=320, yaxis_title="", xaxis_title
         showlegend=False,
     )
     return fig
+       
 
 
 
