@@ -1219,7 +1219,7 @@ def render_sparkline(df, col, color="#B7F34A", unit="", **kwargs):
     fig = go.Figure()
     if df is not None and not getattr(df, "empty", True) and col in df.columns:
         s = df[col].dropna().tail(200)
-         if not s.empty:
+        if not s.empty:
             fig.add_trace(
                 go.Scatter(
                     y=s.values,
