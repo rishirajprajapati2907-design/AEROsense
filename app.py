@@ -483,13 +483,28 @@ render_back_button = safe_from_import("components.back_button", "render_back_but
     "build_model_benchmark_chart",
     "build_feature_importance_chart",
     "build_anomaly_timeline_chart",
-    defaults={k: (lambda *a, **kw: go.Figure()) for k in [
-        "apply_aerosense_chart_theme", "build_sparkline", "build_multi_sensor_trend_chart",
-        "build_hourly_diurnal_chart", "build_weekly_pattern_chart", "build_period_comparison_chart",
-        "build_correlation_heatmap", "build_distribution_histogram", "build_multi_boxplot",
-        "build_ai_forecast_chart", "build_holdout_validation_chart", "build_prediction_error_chart",
-        "build_model_benchmark_chart", "build_feature_importance_chart", "build_anomaly_timeline_chart",
-    ]},
+    defaults={
+        **{k: (lambda *a, **kw: go.Figure()) for k in [
+            "apply_aerosense_chart_theme", "build_sparkline",
+            "build_hourly_diurnal_chart", "build_weekly_pattern_chart", "build_period_comparison_chart",
+            "build_correlation_heatmap", "build_distribution_histogram", "build_multi_boxplot",
+            "build_ai_forecast_chart", "build_holdout_validation_chart", "build_prediction_error_chart",
+            "build_model_benchmark_chart", "build_feature_importance_chart", "build_anomaly_timeline_chart",
+        ]},
+        "build_multi_sensor_trend_chart": lambda df=None, cols=None, sensors=None, title="", height=300, **kw: (
+            go.Figure(
+                data=[
+                    go.Scatter(
+                        x=df.index if df is not None and not getattr(df, "empty", True) else [],
+                        y=df[c] if df is not None and not getattr(df, "empty", True) and c in df.columns else [],
+                        mode="lines",
+                        name=(sensors.get(c, {}).get("name", c) if isinstance(sensors, dict) else c),
+                    )
+                    for c in (cols or [])
+                ]
+            ).update_layout(title=title, height=height, template="plotly_dark", margin=dict(l=20, r=20, t=40, b=20))
+        ),
+    },
 )
 render_kpi_card, render_sensor_intelligence_card_header, render_empty_state, render_error_state = safe_from_import(
     "components.ui_cards",
