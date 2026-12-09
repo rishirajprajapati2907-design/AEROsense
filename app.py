@@ -639,21 +639,21 @@ if not is_authenticated():
         c_nav_home, c_nav_about = st.columns(2)
         with c_nav_home:
             home_is_active = (st.session_state.public_nav == "home")
-            if st.button("Home", type="primary" if home_is_active else "secondary", use_container_width=True, key="pub_nav_home_btn"):
-                st.session_state.public_nav = "home"
-                st.rerun()
+            if st.button(st.session_state["selected_sensor"] = f_id
+    st.session_state["nav_page"] = "Sensor Explorer"
+    st.rerun()
         with c_nav_about:
             about_is_active = (st.session_state.public_nav == "about")
-            if st.button("About", type="primary" if about_is_active else "secondary", use_container_width=True, key="pub_nav_about_btn"):
-                st.session_state.public_nav = "about"
-                st.rerun()
+            if st.button(st.session_state["selected_sensor"] = f_id
+    st.session_state["nav_page"] = "Sensor Explorer"
+    st.rerun()
 
     with pub_col_cta:
         st.html("<div style='height:4px;'></div>")
         login_is_active = (st.session_state.public_nav == "login")
-        if st.button("Explore Analytics ↗", type="primary", use_container_width=True, key="pub_nav_explore_btn"):
-            st.session_state.public_nav = "login"
-            st.rerun()
+        if st.button(st.session_state["selected_sensor"] = f_id
+    st.session_state["nav_page"] = "Sensor Explorer"
+    st.rerun()
 
     st.html("<hr style='border-color:rgba(232,237,235,0.12);margin:2px 0 18px 0;'>")
 
@@ -1216,14 +1216,16 @@ def apply_midnight_layout(fig, title="", height=320, yaxis_title="", xaxis_title
         show_rangeslider=show_rangeslider,
     )
 def render_sparkline(df, col, color="#B7F34A", unit="", **kwargs):
+    import pandas as pd
+
     fig = go.Figure()
     if df is not None and not getattr(df, "empty", True) and col in df.columns:
-        s = df[col].dropna().tail(200)
-        if not s.empty:
+        s = pd.to_numeric(df[col], errors="coerce").dropna().tail(200)
+        if len(s) >= 2:
             fig.add_trace(
                 go.Scatter(
+                    x=list(range(len(s))),
                     y=s.values,
-                    x=s.index,
                     mode="lines",
                     line=dict(color=color, width=2),
                 )
