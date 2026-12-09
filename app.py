@@ -639,21 +639,21 @@ if not is_authenticated():
         c_nav_home, c_nav_about = st.columns(2)
         with c_nav_home:
             home_is_active = (st.session_state.public_nav == "home")
-            if st.button(st.session_state["selected_sensor"] = f_id
-    st.session_state["nav_page"] = "Sensor Explorer"
-    st.rerun()
+            if st.button("Home", key="pub_nav_home", use_container_width=True):
+        st.session_state.public_nav = "home"
+        st.rerun()
         with c_nav_about:
             about_is_active = (st.session_state.public_nav == "about")
-            if st.button(st.session_state["selected_sensor"] = f_id
-    st.session_state["nav_page"] = "Sensor Explorer"
-    st.rerun()
+            if st.button("About", key="pub_nav_about", use_container_width=True):
+        st.session_state.public_nav = "about"
+        st.rerun()  
 
     with pub_col_cta:
         st.html("<div style='height:4px;'></div>")
         login_is_active = (st.session_state.public_nav == "login")
-        if st.button(st.session_state["selected_sensor"] = f_id
-    st.session_state["nav_page"] = "Sensor Explorer"
-    st.rerun()
+        if st.button("Login", key="pub_nav_login", use_container_width=True):
+        st.session_state.public_nav = "login"
+        st.rerun()
 
     st.html("<hr style='border-color:rgba(232,237,235,0.12);margin:2px 0 18px 0;'>")
 
