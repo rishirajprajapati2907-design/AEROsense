@@ -511,7 +511,10 @@ render_kpi_card, render_sensor_intelligence_card_header, render_empty_state, ren
     "render_kpi_card", "render_sensor_intelligence_card_header", "render_empty_state", "render_error_state",
     defaults={
         "render_kpi_card": lambda title="", value="", subtitle="", **kw: st.metric(str(title), str(value), str(subtitle)),
-        "render_sensor_intelligence_card_header": lambda name="", value_str="", unit="", **kw: st.metric(str(name), f"{value_str} {unit}"),
+        "render_sensor_intelligence_card_header": lambda name="", value_str="", unit="", min_str="", max_str="", avg_str="", **kw: (
+            st.metric(label=f"{name}", value=f"{value_str} {unit}".strip()),
+            st.caption(f"{min_str} · {max_str} · {avg_str}".strip(" ·")),
+        ), 
         "render_empty_state": lambda icon="", title="", msg="": st.info(f"{icon} {title}: {msg}"),
         "render_error_state": lambda title="", msg="": st.error(f"{title}: {msg}"),
     },
@@ -1212,10 +1215,31 @@ def apply_midnight_layout(fig, title="", height=320, yaxis_title="", xaxis_title
         xaxis_title=xaxis_title,
         show_rangeslider=show_rangeslider,
     )
+    def render_sparkline(df, col, color="#B7F34A", unit="", **kwargs):
+    fig = go.Figure()
+    if df is not None and not getattr(df, "empty", True) and col in df.columns:
+        s = df[col].dropna().tail(200)
+        if not s.empty:
+            fig.add_trace(
+                go.Scatter(
+                    y=s.values,
+                    x=s.index,
+                    mode="lines",
+                    line=dict(color=color, width=2),
+                )
+            )
+    fig.update_layout(
+        height=90,
+        margin=dict(l=4, r=4, t=4, b=4),
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+        xaxis=dict(visible=False),
+        yaxis=dict(visible=False),
+        showlegend=False,
+    )
+    return fig
 
 
-def render_sparkline(df, field, color, unit=""):
-    return build_sparkline(df, field, color, unit=unit, height=44)
 
 
 # ─────────────────────────── Render Top Header ───────────────────────────
