@@ -211,7 +211,7 @@ def get_report_service() -> ReportService:
     ns = get_notification_service()
     return ReportService(
         sensor_repo=db_service.sensors,
-        anomaly_repo=db_service.anomalies,
+        anomaly_repo=getattr(db_service, "anomalies", None),
         prediction_repo=db_service.predictions,
         notif_service=ns,
     )
