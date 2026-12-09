@@ -553,6 +553,8 @@ ThingSpeakClient, TelemetryEntry, ChannelStatus = safe_from_import(
         "ChannelStatus": _FallbackChannelStatus,
     },
 )
+        TelemetryEntry = _FallbackTelemetryEntry
+        ChannelStatus = _FallbackChannelStatus
 _raw_assess_aq, evaluate_parameter = safe_from_import(
     "air_quality", "assess_overall_air_quality", "evaluate_parameter",
     defaults={
