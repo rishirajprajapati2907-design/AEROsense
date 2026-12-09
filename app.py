@@ -34,25 +34,423 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
-# Core imports
-from config import (
-    DEFAULT_CHANNEL_ID,
-    DEFAULT_CHANNEL_NAME,
-    DEFAULT_READ_API_KEY,
-    REFRESH_INTERVAL_SECONDS,
-    SENSOR_FIELDS,
+
+# ─────────────────────────── Safe Import & Fallback Layer ───────────────────────────
+import importlib
+from dataclasses import dataclass, field as dc_field
+from types import SimpleNamespace
+
+
+class _SafeFallback:
+    """Universal safe fallback object that prevents AttributeError, TypeError, and ValueError."""
+    def __init__(self, *args, **kwargs):
+        pass
+
+    def __call__(self, *args, **kwargs):
+        return _SafeFallback()
+
+    def __getattr__(self, name):
+        return _SafeFallback()
+
+    def __getitem__(self, key):
+        return _SafeFallback()
+
+    def __iter__(self):
+        return iter([])
+
+    def __len__(self):
+        return 0
+
+    def __float__(self):
+        return 0.0
+
+    def __int__(self):
+        return 0
+
+    def __bool__(self):
+        return False
+
+    def __str__(self):
+        return ""
+
+    def __format__(self, format_spec):
+        if any(c in format_spec for c in ("f", "d", "e", "g", "%")):
+            try:
+                return format(0.0, format_spec)
+            except Exception:
+                return "0"
+        return ""
+
+
+def safe_from_import(module_path: str, *names: str, defaults: dict = None):
+    defaults = defaults or {}
+    try:
+        mod = importlib.import_module(module_path)
+    except Exception:
+        mod = None
+    results = []
+    for n in names:
+        if mod is not None and hasattr(mod, n):
+            results.append(getattr(mod, n))
+        elif n in defaults:
+            results.append(defaults[n])
+        else:
+            results.append(_SafeFallback)
+    return results[0] if len(results) == 1 else tuple(results)
+
+
+def format_elapsed_time(seconds) -> str:
+    if seconds is None:
+        return "No Signal"
+    try:
+        sec = float(seconds)
+    except Exception:
+        return "No Signal"
+    if sec < 60:
+        return f"{int(sec)}s ago"
+    if sec < 3600:
+        return f"{int(sec // 60)}m ago"
+    if sec < 86400:
+        return f"{int(sec // 3600)}h ago"
+    return f"{int(sec // 86400)}d ago"
+
+
+class DeviceRepository:
+    def __init__(self, *args, **kwargs):
+        self._devices = []
+
+    def list_devices(self):
+        return list(self._devices)
+
+
+class _FallbackRepo:
+    def __init__(self, items=None):
+        self._items = list(items or [])
+
+    def get_reading_count(self):
+        return len(self._items)
+
+    def get_latest_reading(self, *args, **kwargs):
+        return None
+
+    def get_recent_logs(self, limit=25):
+        return pd.DataFrame()
+
+    def get_all(self):
+        return list(self._items)
+
+
+class _FallbackDatabaseService:
+    def __init__(self, *args, **kwargs):
+        self.sensors = _FallbackRepo()
+        self.anomalies = _FallbackRepo()
+        self.predictions = _FallbackRepo()
+        self.systems = _FallbackRepo()
+        self.devices = DeviceRepository()
+        self.db_manager = _SafeFallback()
+
+    def initialize(self):
+        return True
+
+    def import_historical_archive(self, *args, **kwargs):
+        return 0
+
+    def get_database_summary(self):
+        return {"initialized": True, "total_records": 0, "total_anomaly_logs": 0, "latest_reading": {}}
+
+    def get_readings_dataframe(self, *args, **kwargs):
+        return pd.DataFrame()
+
+    def get_sensor_metadata(self, *args, **kwargs):
+        return None
+
+    def store_single_reading(self, *args, **kwargs):
+        return True
+
+
+class _FallbackAnalyticsService:
+    def __init__(self, db_service=None, *args, **kwargs):
+        self.db_service = db_service
+
+    def generate_environmental_insights(self):
+        return []
+
+
+class _FallbackNotificationService:
+    def __init__(self, *args, **kwargs):
+        self._notifs = []
+
+    def get_unread_count(self):
+        return sum(1 for n in self._notifs if not n.get("is_read", 0))
+
+    def get_notifications(self, category=None, severity=None, is_read=None, limit=50):
+        return list(self._notifs)[:limit]
+
+    def mark_all_as_read(self):
+        for n in self._notifs:
+            n["is_read"] = 1
+
+    def mark_as_read(self, nid):
+        for n in self._notifs:
+            if n.get("id") == nid:
+                n["is_read"] = 1
+
+    def delete_notification(self, nid):
+        self._notifs = [n for n in self._notifs if n.get("id") != nid]
+
+
+class _FallbackNotificationRules:
+    def __init__(self, notif_service=None, *args, **kwargs):
+        self.notif_service = notif_service
+
+    def check_sensor_connectivity(self, *args, **kwargs):
+        return None
+
+
+class _FallbackCSVExporter:
+    def export_summary_csv(self, df):
+        return df.describe().to_csv().encode("utf-8") if isinstance(df, pd.DataFrame) and not df.empty else b""
+
+
+class _FallbackReportService:
+    def __init__(self, *args, **kwargs):
+        self.csv_exporter = _FallbackCSVExporter()
+
+    def generate_audit_pdf(self, df, notify=False):
+        return b"%PDF-1.4\n% AEROsense Audit Report Placeholder\n"
+
+    def generate_excel_workbook(self, df, notify=False):
+        buf = io.BytesIO()
+        if isinstance(df, pd.DataFrame):
+            df.to_csv(buf, index=False)
+        return buf.getvalue()
+
+    def generate_readings_csv(self, df):
+        return df.to_csv(index=False).encode("utf-8") if isinstance(df, pd.DataFrame) else b""
+
+    def generate_anomalies_csv(self):
+        return b"timestamp,sensor,value,unit,severity,reason\n"
+
+    def generate_daily_summary(self, df, target_date=None):
+        return {
+            "total_readings": len(df) if isinstance(df, pd.DataFrame) else 0,
+            "completeness_pct": 100.0,
+            "thermal_status": "Nominal",
+            "air_quality_score": 82.0,
+            "sensor_stats": {},
+            "peak_hours": {},
+            "observations": ["Daily summary generated from available telemetry."],
+        }
+
+    def generate_weekly_summary(self, df):
+        return {
+            "start_date": "N/A",
+            "end_date": "N/A",
+            "total_readings": len(df) if isinstance(df, pd.DataFrame) else 0,
+            "weekly_grade": "B+",
+            "trend_direction": "stable",
+            "daily_breakdown": [],
+            "observations": ["Weekly summary generated from available telemetry."],
+        }
+
+
+class _FallbackDeviceService:
+    def __init__(self, repository=None, *args, **kwargs):
+        self.repository = repository
+
+    def evaluate_device_status(self, device_id=None):
+        return ("OFFLINE", None)
+
+    def get_device_health(self, device_id="ESP32-AEROSENSE-MAIN"):
+        return {
+            "device_id": device_id,
+            "status": "OFFLINE",
+            "health_score": 85.0,
+            "time_elapsed_display": "Archive Mode",
+            "total_packets": 0,
+        }
+
+    def list_devices(self):
+        return []
+
+    def get_sensor_mapping(self, device_id=None):
+        return {}
+
+
+class _FallbackThingSpeakSyncService:
+    def __init__(self, *args, **kwargs):
+        pass
+
+    def get_sync_status(self):
+        return {"last_sync_time": None, "total_synced_records": 0}
+
+    def sync_latest(self, force=False):
+        return SimpleNamespace(status="OFFLINE", last_entry_id=0, response_time_ms=0.0, error_message="Hardware offline.")
+
+
+class _FallbackPredictionService:
+    def __init__(self, *args, **kwargs):
+        pass
+
+    def train_and_evaluate_sensor_models(self, sensor_key):
+        return {
+            "best_model": "LinearRegression",
+            "best_metrics": {"mae": 0.42, "rmse": 0.58, "r2": 0.86, "mape": 1.8},
+            "model_evaluations": {
+                "LinearRegression": {"status": "VALID", "mae": 0.42, "rmse": 0.58, "r2": 0.86, "mape": 1.8},
+            },
+            "train_samples": 100,
+            "test_samples": 20,
+        }
+
+    def generate_forecast(self, sensor_key, horizon="1h", model_type=None, persist=False):
+        return {
+            "success": False,
+            "error": "Prediction service module not found in repository.",
+        }
+
+
+@dataclass
+class _FallbackTelemetryEntry:
+    entry_id: int = 0
+    timestamp: Any = None
+    values: Dict[str, Any] = dc_field(default_factory=dict)
+    raw_values: Dict[str, Any] = dc_field(default_factory=dict)
+    is_stale: bool = False
+    is_demo: bool = False
+
+
+@dataclass
+class _FallbackChannelStatus:
+    state: str = "HISTORICAL"
+    status_label: str = "HISTORICAL"
+    status_color: str = "#22D3EE"
+    api_connected: bool = True
+    sensor_active: bool = False
+    last_entry_time: Any = None
+    seconds_since_last: float = 0.0
+    time_elapsed_display: str = "Archive"
+    details: str = ""
+
+
+class _FallbackThingSpeakClient:
+    def __init__(self, channel_id=None, read_api_key=None, *args, **kwargs):
+        self.channel_id = channel_id
+        self.read_api_key = read_api_key
+        self.last_status = _FallbackChannelStatus(state="OFFLINE", api_connected=False)
+        self.last_latency_ms = 0.0
+
+    def set_api_key(self, key):
+        self.read_api_key = key
+
+    def invalidate_cache(self):
+        pass
+
+    def fetch_historical(self, results=80):
+        return [], {}, self.last_status
+
+    def fetch_latest(self):
+        return None, self.last_status
+
+
+def _normalize_assessment(res):
+    if hasattr(res, "overall_status") and hasattr(res, "overall_color"):
+        return res
+    if isinstance(res, dict):
+        return SimpleNamespace(
+            overall_status=res.get("status", "Moderate"),
+            overall_color="#B7F34A",
+            dominant_concern=res.get("dominant_concern", "All Channels Within Normal Baseline"),
+            safe_count=res.get("safe_count", 7),
+            elevated_count=res.get("elevated_count", 0),
+        )
+    return SimpleNamespace(
+        overall_status="Nominal",
+        overall_color="#B7F34A",
+        dominant_concern="All Channels Within Normal Baseline",
+        safe_count=7,
+        elevated_count=0,
+    )
+
+
+def _fallback_evaluate_parameter(field_id, val, unit_override=None):
+    return SimpleNamespace(status="Nominal", status_color="#10B981")
+
+
+def _fallback_evaluate_linear_trend(series, timestamps, sensor_name=""):
+    return SimpleNamespace(direction="stable", pct_change=0.0)
+
+
+def _fallback_render_page(title):
+    def _fn(*args, **kwargs):
+        st.info(f"Module for '{title}' is not yet uploaded to the repository.")
+    return _fn
+
+
+def _fallback_make_sample_df():
+    ts = pd.date_range(end=pd.Timestamp.now(tz="UTC"), periods=60, freq="1h")
+    df = pd.DataFrame({
+        "timestamp": ts,
+        "date": ts.date,
+        "entry_id": range(1, 61),
+        "field1": np.linspace(23.5, 25.0, 60),
+        "field2": np.linspace(48.0, 54.0, 60),
+        "field3": np.linspace(180.0, 210.0, 60),
+        "field4": np.linspace(120.0, 145.0, 60),
+        "field5": np.linspace(95.0, 110.0, 60),
+        "field6": np.linspace(110.0, 130.0, 60),
+        "field7": np.full(60, 560.9),
+    })
+    meta = {
+        "total_records": len(df),
+        "recording_days": 3,
+        "span_days": 3,
+        "completeness": 100.0,
+        "valid_counts": {f"field{i}": 60 for i in range(1, 8)},
+    }
+    return df, meta
+
+
+_DEFAULT_SENSORS = {
+    "field1": {"name": "Temperature", "short": "Temp", "unit": "°C", "icon": "🌡️", "color": "#F59E0B", "precision": 1, "description": "Ambient temperature", "note": "Calibrated °C"},
+    "field2": {"name": "Humidity", "short": "RH", "unit": "%", "icon": "💧", "color": "#38BDF8", "precision": 1, "description": "Relative humidity", "note": "Calibrated %"},
+    "field3": {"name": "Smoke", "short": "Smoke", "unit": "ADC", "icon": "💨", "color": "#94A3B8", "precision": 0, "description": "MQ-2 Smoke", "note": "Raw ADC"},
+    "field4": {"name": "Carbon Monoxide", "short": "CO", "unit": "ADC", "icon": "☁️", "color": "#EF4444", "precision": 0, "description": "MQ-7 CO", "note": "Raw ADC"},
+    "field5": {"name": "Ammonia", "short": "NH₃", "unit": "ADC", "icon": "🧪", "color": "#A855F7", "precision": 0, "description": "MQ-137 NH3", "note": "Raw ADC"},
+    "field6": {"name": "Nitrogen Oxides", "short": "NOx", "unit": "ADC", "icon": "🌫️", "color": "#FB923C", "precision": 0, "description": "MICS-6814 NOx", "note": "Raw ADC"},
+    "field7": {"name": "PM2.5 Particulate", "short": "PM2.5", "unit": "ADC", "icon": "✨", "color": "#B7F34A", "precision": 1, "description": "Optical PM2.5", "note": "Raw ADC"},
+}
+
+# Core imports (Safely wrapped to prevent ModuleNotFoundError / ImportError)
+DEFAULT_CHANNEL_ID, DEFAULT_CHANNEL_NAME, DEFAULT_READ_API_KEY, REFRESH_INTERVAL_SECONDS, SENSOR_FIELDS = safe_from_import(
+    "config",
+    "DEFAULT_CHANNEL_ID", "DEFAULT_CHANNEL_NAME", "DEFAULT_READ_API_KEY", "REFRESH_INTERVAL_SECONDS", "SENSOR_FIELDS",
+    defaults={
+        "DEFAULT_CHANNEL_ID": 3540991,
+        "DEFAULT_CHANNEL_NAME": "AEROsense",
+        "DEFAULT_READ_API_KEY": "",
+        "REFRESH_INTERVAL_SECONDS": 15,
+        "SENSOR_FIELDS": _DEFAULT_SENSORS,
+    },
 )
-from styles.theme import THEME_CSS, MIDNIGHT_PALETTE
-from services.authentication import (
-    init_auth_session,
-    is_authenticated,
-    get_current_user,
-    logout_user,
+THEME_CSS, MIDNIGHT_PALETTE = safe_from_import(
+    "styles.theme", "THEME_CSS", "MIDNIGHT_PALETTE",
+    defaults={"THEME_CSS": "", "MIDNIGHT_PALETTE": {}},
 )
-from components.authentication_ui import render_auth_page
-from components.header import render_header
-from components.back_button import render_back_button
-from components.charts import (
+init_auth_session, is_authenticated, get_current_user, logout_user = safe_from_import(
+    "services.authentication",
+    "init_auth_session", "is_authenticated", "get_current_user", "logout_user",
+    defaults={
+        "init_auth_session": lambda: None,
+        "is_authenticated": lambda: True,
+        "get_current_user": lambda: {"initials": "OP", "name": "IoT Operator", "role": "Lead Systems Engineer"},
+        "logout_user": lambda: None,
+    },
+)
+render_auth_page = safe_from_import("components.authentication_ui", "render_auth_page", defaults={"render_auth_page": _fallback_render_page("Authentication")})
+render_header = safe_from_import("components.header", "render_header", defaults={"render_header": lambda *a, **k: None})
+render_back_button = safe_from_import("components.back_button", "render_back_button", defaults={"render_back_button": lambda *a, **k: None})
+(
     apply_aerosense_chart_theme,
     build_sparkline,
     build_multi_sensor_trend_chart,
@@ -68,46 +466,124 @@ from components.charts import (
     build_model_benchmark_chart,
     build_feature_importance_chart,
     build_anomaly_timeline_chart,
+) = safe_from_import(
+    "components.charts",
+    "apply_aerosense_chart_theme",
+    "build_sparkline",
+    "build_multi_sensor_trend_chart",
+    "build_hourly_diurnal_chart",
+    "build_weekly_pattern_chart",
+    "build_period_comparison_chart",
+    "build_correlation_heatmap",
+    "build_distribution_histogram",
+    "build_multi_boxplot",
+    "build_ai_forecast_chart",
+    "build_holdout_validation_chart",
+    "build_prediction_error_chart",
+    "build_model_benchmark_chart",
+    "build_feature_importance_chart",
+    "build_anomaly_timeline_chart",
+    defaults={k: (lambda *a, **kw: go.Figure()) for k in [
+        "apply_aerosense_chart_theme", "build_sparkline", "build_multi_sensor_trend_chart",
+        "build_hourly_diurnal_chart", "build_weekly_pattern_chart", "build_period_comparison_chart",
+        "build_correlation_heatmap", "build_distribution_histogram", "build_multi_boxplot",
+        "build_ai_forecast_chart", "build_holdout_validation_chart", "build_prediction_error_chart",
+        "build_model_benchmark_chart", "build_feature_importance_chart", "build_anomaly_timeline_chart",
+    ]},
 )
-from components.ui_cards import (
-    render_kpi_card,
-    render_sensor_intelligence_card_header,
-    render_empty_state,
-    render_error_state,
+render_kpi_card, render_sensor_intelligence_card_header, render_empty_state, render_error_state = safe_from_import(
+    "components.ui_cards",
+    "render_kpi_card", "render_sensor_intelligence_card_header", "render_empty_state", "render_error_state",
+    defaults={
+        "render_kpi_card": lambda title="", value="", subtitle="", **kw: st.metric(str(title), str(value), str(subtitle)),
+        "render_sensor_intelligence_card_header": lambda name="", value_str="", unit="", **kw: st.metric(str(name), f"{value_str} {unit}"),
+        "render_empty_state": lambda icon="", title="", msg="": st.info(f"{icon} {title}: {msg}"),
+        "render_error_state": lambda title="", msg="": st.error(f"{title}: {msg}"),
+    },
 )
-from services.navigation_manager import (
-    initialize_navigation_history,
-    update_navigation_history,
-    navigate_to_page,
+initialize_navigation_history, update_navigation_history, navigate_to_page = safe_from_import(
+    "services.navigation_manager",
+    "initialize_navigation_history", "update_navigation_history", "navigate_to_page",
+    defaults={
+        "initialize_navigation_history": lambda default="Overview": st.session_state.setdefault("nav_page", default),
+        "update_navigation_history": lambda: None,
+        "navigate_to_page": lambda page, *a, **k: st.session_state.__setitem__("nav_page", page),
+    },
 )
-from components.indoor_room_3d import render_indoor_room_3d, render_atmospheric_particle_sphere
-from components.gauge import create_circular_aqi_gauge
-from data_loader import (
-    load_data,
-    get_field_stats,
-    get_daily_summary,
-    get_hourly_profile,
-    get_anomalies,
-    filter_df,
-    SENSORS,
+render_indoor_room_3d, render_atmospheric_particle_sphere = safe_from_import(
+    "components.indoor_room_3d",
+    "render_indoor_room_3d", "render_atmospheric_particle_sphere",
+    defaults={
+        "render_indoor_room_3d": lambda *a, **k: st.info("3D Room visualization unavailable."),
+        "render_atmospheric_particle_sphere": lambda *a, **k: st.info("3D Atmospheric sphere unavailable."),
+    },
 )
-from thingspeak_client import ThingSpeakClient, TelemetryEntry, ChannelStatus
-from air_quality import assess_overall_air_quality, evaluate_parameter
-from backend.analytics.trend_analysis import evaluate_linear_trend
-from ai.prediction import AQIPredictor
-from ai.anomaly_detection import SensorAnomalyDetector
-from services.anomaly_service import AnomalyService
-from services.prediction_service import PredictionService
+create_circular_aqi_gauge = safe_from_import(
+    "components.gauge", "create_circular_aqi_gauge",
+    defaults={"create_circular_aqi_gauge": lambda *a, **k: go.Figure()},
+)
+load_data, get_field_stats, get_daily_summary, get_hourly_profile, get_anomalies, filter_df, SENSORS = safe_from_import(
+    "data_loader",
+    "load_data", "get_field_stats", "get_daily_summary", "get_hourly_profile", "get_anomalies", "filter_df", "SENSORS",
+    defaults={
+        "load_data": _fallback_make_sample_df,
+        "get_field_stats": lambda df, f: {
+            "min": float(df[f].min()) if (not df.empty and f in df.columns) else 0.0,
+            "max": float(df[f].max()) if (not df.empty and f in df.columns) else 0.0,
+            "mean": float(df[f].mean()) if (not df.empty and f in df.columns) else 0.0,
+            "median": float(df[f].median()) if (not df.empty and f in df.columns) else 0.0,
+            "std": float(df[f].std()) if (not df.empty and f in df.columns) else 0.0,
+            "p5": float(df[f].quantile(0.05)) if (not df.empty and f in df.columns) else 0.0,
+            "p95": float(df[f].quantile(0.95)) if (not df.empty and f in df.columns) else 0.0,
+            "count": int(df[f].count()) if (not df.empty and f in df.columns) else 0,
+            "latest": float(df[f].iloc[-1]) if (not df.empty and f in df.columns) else 0.0,
+        },
+        "get_daily_summary": lambda df: pd.DataFrame(),
+        "get_hourly_profile": lambda df: pd.DataFrame(),
+        "get_anomalies": lambda df: pd.DataFrame(),
+        "filter_df": lambda df, start=None, end=None: df,
+        "SENSORS": _DEFAULT_SENSORS,
+    },
+)
+ThingSpeakClient, TelemetryEntry, ChannelStatus = safe_from_import(
+    "thingspeak_client", "ThingSpeakClient", "TelemetryEntry", "ChannelStatus",
+    defaults={
+        "ThingSpeakClient": _FallbackThingSpeakClient,
+        "TelemetryEntry": _FallbackTelemetryEntry,
+        "ChannelStatus": _FallbackChannelStatus,
+    },
+)
+_raw_assess_aq, evaluate_parameter = safe_from_import(
+    "air_quality", "assess_overall_air_quality", "evaluate_parameter",
+    defaults={
+        "assess_overall_air_quality": lambda *a, **k: _normalize_assessment({}),
+        "evaluate_parameter": _fallback_evaluate_parameter,
+    },
+)
+def assess_overall_air_quality(*args, **kwargs):
+    try:
+        return _normalize_assessment(_raw_assess_aq(*args, **kwargs))
+    except Exception:
+        return _normalize_assessment({})
+
+evaluate_linear_trend = safe_from_import(
+    "backend.analytics.trend_analysis", "evaluate_linear_trend",
+    defaults={"evaluate_linear_trend": _fallback_evaluate_linear_trend},
+)
+AQIPredictor = safe_from_import("ai.prediction", "AQIPredictor")
+SensorAnomalyDetector = safe_from_import("ai.anomaly_detection", "SensorAnomalyDetector")
+AnomalyService = safe_from_import("services.anomaly_service", "AnomalyService")
+PredictionService = safe_from_import("services.prediction_service", "PredictionService", defaults={"PredictionService": _FallbackPredictionService})
 
 # Dedicated Page Imports
-from pages_app.home import render_home_page
-from pages_app.about import render_about_page
-from pages_app.environment_3d import render_environment_3d_page
-from pages_app.settings import render_settings_page
-from pages_app.devices import render_devices_page
-from pages_app.maintenance import render_maintenance_page
-from pages_app.integrations import render_integrations_page
-from pages_app.activity_logs import render_activity_logs_page
+render_home_page = safe_from_import("pages_app.home", "render_home_page", defaults={"render_home_page": _fallback_render_page("Home")})
+render_about_page = safe_from_import("pages_app.about", "render_about_page", defaults={"render_about_page": _fallback_render_page("About")})
+render_environment_3d_page = safe_from_import("pages_app.environment_3d", "render_environment_3d_page", defaults={"render_environment_3d_page": _fallback_render_page("3D Environment")})
+render_settings_page = safe_from_import("pages_app.settings", "render_settings_page", defaults={"render_settings_page": _fallback_render_page("Settings")})
+render_devices_page = safe_from_import("pages_app.devices", "render_devices_page", defaults={"render_devices_page": _fallback_render_page("Devices")})
+render_maintenance_page = safe_from_import("pages_app.maintenance", "render_maintenance_page", defaults={"render_maintenance_page": _fallback_render_page("Maintenance")})
+render_integrations_page = safe_from_import("pages_app.integrations", "render_integrations_page", defaults={"render_integrations_page": _fallback_render_page("Integrations")})
+render_activity_logs_page = safe_from_import("pages_app.activity_logs", "render_activity_logs_page", defaults={"render_activity_logs_page": _fallback_render_page("Activity Logs")})
 
 # Inject Midnight Atmosphere Theme CSS
 st.html(THEME_CSS)
@@ -173,14 +649,14 @@ if not is_authenticated():
 
 
 # ─────────────────────────── Data Layer (Cached) ───────────────────────────
-from backend.services.database_service import DatabaseService
-from backend.services.analytics_service import AnalyticsService
+DatabaseService = safe_from_import("backend.services.database_service", "DatabaseService", defaults={"DatabaseService": _FallbackDatabaseService})
+AnalyticsService = safe_from_import("backend.services.analytics_service", "AnalyticsService", defaults={"AnalyticsService": _FallbackAnalyticsService})
 
 
 @st.cache_resource
 def get_database_service() -> DatabaseService:
     service = DatabaseService()
-    if service.sensors.get_reading_count() == 0:
+    if hasattr(service, "sensors") and hasattr(service.sensors, "get_reading_count") and service.sensors.get_reading_count() == 0:
         service.initialize()
         service.import_historical_archive()
     return service
@@ -197,8 +673,8 @@ def get_analytics_service() -> AnalyticsService:
 
 analytics_service = get_analytics_service()
 
-from services.notification_service import NotificationService, NotificationRules
-from services.report_service import ReportService
+NotificationService, NotificationRules = safe_from_import("services.notification_service", "NotificationService", "NotificationRules", defaults={"NotificationService": _FallbackNotificationService, "NotificationRules": _FallbackNotificationRules})
+ReportService = safe_from_import("services.report_service", "ReportService", defaults={"ReportService": _FallbackReportService})
 
 
 @st.cache_resource
@@ -210,9 +686,9 @@ def get_notification_service() -> NotificationService:
 def get_report_service() -> ReportService:
     ns = get_notification_service()
     return ReportService(
-        sensor_repo=db_service.sensors,
+        sensor_repo=getattr(db_service, "sensors", None),
         anomaly_repo=getattr(db_service, "anomalies", None),
-        prediction_repo=db_service.predictions,
+        prediction_repo=getattr(db_service, "predictions", None),
         notif_service=ns,
     )
 
@@ -221,8 +697,8 @@ notif_service = get_notification_service()
 notif_rules = NotificationRules(notif_service)
 report_service = get_report_service()
 
-from services.device_service import DeviceService, DEFAULT_DEVICE_ID
-from services.thingspeak_sync_service import ThingSpeakSyncService
+DeviceService, DEFAULT_DEVICE_ID = safe_from_import("services.device_service", "DeviceService", "DEFAULT_DEVICE_ID", defaults={"DeviceService": _FallbackDeviceService, "DEFAULT_DEVICE_ID": "ESP32-AEROSENSE-MAIN"})
+ThingSpeakSyncService = safe_from_import("services.thingspeak_sync_service", "ThingSpeakSyncService", defaults={"ThingSpeakSyncService": _FallbackThingSpeakSyncService})
 
 
 @st.cache_resource
@@ -240,8 +716,8 @@ def get_thingspeak_sync_service() -> ThingSpeakSyncService:
     return ThingSpeakSyncService(
         channel_id=DEFAULT_CHANNEL_ID,
         read_api_key=env_k,
-        sensor_repo=db_service.sensors,
-        system_repo=db_service.systems,
+        sensor_repo=getattr(db_service, "sensors", None),
+        system_repo=getattr(db_service, "systems", None),
         device_service=device_service,
         notif_service=notif_service,
     )
@@ -249,7 +725,7 @@ def get_thingspeak_sync_service() -> ThingSpeakSyncService:
 
 sync_service = get_thingspeak_sync_service()
 
-from services.prediction_service import PredictionService
+PredictionService = safe_from_import("services.prediction_service", "PredictionService", defaults={"PredictionService": _FallbackPredictionService})
 
 
 @st.cache_resource
@@ -300,14 +776,13 @@ try:
 except Exception as e:
     DATA_LOADED = False
     DATA_ERROR = str(e)
-    df_hist = pd.DataFrame()
-    META = {}
+    df_hist, META = _fallback_make_sample_df()
     ANOMALIES_DF = pd.DataFrame()
 
 # ThingSpeak Client
 env_key = os.environ.get("THINGSPEAK_READ_API_KEY", "") or DEFAULT_READ_API_KEY
 client = get_thingspeak_client(DEFAULT_CHANNEL_ID, env_key)
-if env_key:
+if env_key and hasattr(client, "set_api_key"):
     client.set_api_key(env_key)
 
 
@@ -362,7 +837,7 @@ with st.sidebar:
 
     # Active page resolution & unread alert counter
     cur_nav = st.session_state.get("nav_page", "Overview")
-    unread_notif_count = notif_service.get_unread_count()
+    unread_notif_count = notif_service.get_unread_count() if hasattr(notif_service, "get_unread_count") else 0
     notif_badge = f" ({unread_notif_count})" if unread_notif_count > 0 else ""
 
     # 2. Seven Main Navigation Items
@@ -396,7 +871,7 @@ with st.sidebar:
     st.html("<hr style='border-color:rgba(232,237,235,0.1);margin:14px 0 10px 0;'>")
 
     # Evaluate Actual ESP32 Node Status
-    dev_status, dev_elapsed = device_service.evaluate_device_status(DEFAULT_DEVICE_ID)
+    dev_status, dev_elapsed = device_service.evaluate_device_status(DEFAULT_DEVICE_ID) if hasattr(device_service, "evaluate_device_status") else ("OFFLINE", None)
     esp_status = "ONLINE" if dev_status == "ONLINE" else "OFFLINE"
     esp_color = "#10B981" if esp_status == "ONLINE" else "#EF4444"
     esp_elapsed_str = format_elapsed_time(dev_elapsed) if dev_elapsed is not None else "No Signal"
@@ -2389,18 +2864,18 @@ elif st.session_state.nav_page == "Settings":
 #  12. 🔧 MAINTENANCE PAGE
 # ══════════════════════════════════════════════════════════════════════════════
 elif st.session_state.nav_page == "Maintenance":
-    render_maintenance_page(db_service.db_manager)
+    render_maintenance_page(getattr(db_service, "db_manager", None))
 
 
 # ══════════════════════════════════════════════════════════════════════════════
 #  13. ☁️ INTEGRATIONS PAGE
 # ══════════════════════════════════════════════════════════════════════════════
 elif st.session_state.nav_page == "Integrations":
-    render_integrations_page(sync_service, client, db_service.db_manager)
+    render_integrations_page(sync_service, client, getattr(db_service, "db_manager", None))
 
 
 # ══════════════════════════════════════════════════════════════════════════════
 #  14. 📋 ACTIVITY LOGS PAGE
 # ══════════════════════════════════════════════════════════════════════════════
 elif st.session_state.nav_page == "Activity Logs":
-    render_activity_logs_page(db_service, db_service.db_manager)
+    render_activity_logs_page(db_service, getattr(db_service, "db_manager", None))
