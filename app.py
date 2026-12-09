@@ -639,9 +639,9 @@ if not is_authenticated():
         c_nav_home, c_nav_about = st.columns(2)
         with c_nav_home:
             home_is_active = (st.session_state.public_nav == "home")
-            if st.button("Home", key="pub_nav_home", use_container_width=True):
-        st.session_state.public_nav = "home"
-        st.rerun()
+           if st.button("Home", key="pub_nav_home", use_container_width=True):
+                st.session_state.public_nav = "home"
+                st.rerun()
         with c_nav_about:
             about_is_active = (st.session_state.public_nav == "about")
             if st.button("About", key="pub_nav_about", use_container_width=True):
