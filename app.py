@@ -1212,7 +1212,7 @@ data_src_label = (
 notif_count = int(db_summary.get("total_anomaly_logs", len(ANOMALIES_DF)))
 
 render_header(
-    page_title=st.session_state.nav_page,
+    page_title=st.session_state.get("nav_page", "Overview"),
     is_live_mode=st.session_state.live_mode,
     connection_status=conn_status.state,
     data_source_label=data_src_label,
