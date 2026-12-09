@@ -1226,7 +1226,7 @@ render_back_button(hide_when_empty=False)
 # ══════════════════════════════════════════════════════════════════════════════
 #  1. 📊 OVERVIEW PAGE (Section 4 Requirements)
 # ══════════════════════════════════════════════════════════════════════════════
-if st.session_state.nav_page == "Overview":
+if st.session_state.get("nav_page", "Overview") == "Overview":
     # A. Executive Overview Banner (60/30/10 Tokens)
     sync_status, dev_health, _ = get_cached_sync_and_devices()
     hw_status = dev_health.get("status", "OFFLINE")
