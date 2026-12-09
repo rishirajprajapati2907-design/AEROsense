@@ -1110,8 +1110,7 @@ def get_current_state(force_live: bool = False):
         return current_state
     else:
         # Historical Mode — powered by SQLite database
-  _get_latest = getattr(getattr(db_service, "sensors", None), "get_latest_reading", None)
-        last_db_reading = (_get_latest(source="historical_excel") or _get_latest()) if callable(_get_latest) else None
+        _get_latest = getattr(getattr(db_service, "sensors", None), "get_latest_reading", None)last_db_reading = (_get_latest(source="historical_excel") or _get_latest()) if callable(_get_latest) else None
         if last_db_reading:
             latest_values = {
                 "field1": last_db_reading.temperature,
